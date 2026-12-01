@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from app.db.models import Question, Quiz
-
-
 SEED_QUIZZES = [
     {
         "title": "Кино и сериалы: угадай по факту",
@@ -59,31 +53,3 @@ SEED_QUIZZES = [
         ],
     },
 ]
-
-
-def seed_database(db: Session) -> None:
-    if db.scalar(select(Quiz.id).limit(1)) is not None:
-        return
-    for quiz_data in SEED_QUIZZES:
-        quiz = Quiz(
-            title=quiz_data["title"],
-            description=quiz_data["description"],
-            cover_emoji=quiz_data["cover_emoji"],
-            cover_color=quiz_data["cover_color"],
-            category=quiz_data["category"],
-        )
-        quiz.questions = [
-            Question(
-                order_index=index,
-                text=text,
-                options_json=options,
-                correct_option_index=correct_index,
-                explanation=explanation,
-                time_limit=time_limit,
-            )
-            for index, (text, options, correct_index, explanation, time_limit) in enumerate(
-                quiz_data["questions"], start=1
-            )
-        ]
-        db.add(quiz)
-    db.commit()

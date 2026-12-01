@@ -169,11 +169,15 @@ function QuizLibrary({ setSession, connect }) {
 
   const launch = async (quizId) => {
     setError('');
-    const response = await fetch(`${API_URL}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiz_id: quizId }) });
-    const data = await response.json();
-    if (!response.ok) { setError(data.detail || 'Не удалось запустить комнату'); return; }
-    setSession({ ...data, role: 'HOST' });
-    connect({ sessionId: data.session_id, role: 'HOST', token: data.host_token });
+    try {
+      const response = await fetch(`${API_URL}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiz_id: quizId }) });
+      const data = await response.json();
+      if (!response.ok) { setError(data.detail || 'Не удалось запустить комнату'); return; }
+      setSession({ ...data, role: 'HOST' });
+      connect({ sessionId: data.session_id, role: 'HOST', token: data.host_token });
+    } catch (launchError) {
+      setError(`Сервер недоступен: ${launchError.message}`);
+    }
   };
 
   return <div className="library-view">
@@ -197,6 +201,7 @@ function QuizBuilder({ onSaved }) {
   const [questions, setQuestions] = useState([emptyQuestion()]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
 
   const updateQuestion = (questionIndex, field, value) => setQuestions((current) => current.map((question, index) => index === questionIndex ? { ...question, [field]: value } : question));
   const updateOption = (questionIndex, optionIndex, value) => setQuestions((current) => current.map((question, index) => index === questionIndex ? { ...question, options: question.options.map((option, itemIndex) => itemIndex === optionIndex ? value : option) } : question));
@@ -204,15 +209,24 @@ function QuizBuilder({ onSaved }) {
     event.preventDefault();
     setSaving(true);
     setSaved(false);
-    const response = await fetch(`${API_URL}/api/quizzes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, description, category, questions }) });
-    setSaving(false);
-    if (!response.ok) return;
-    setSaved(true);
-    setTitle(''); setDescription(''); setCategory('Мой квиз'); setQuestions([emptyQuestion()]);
-    await onSaved();
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/api/quizzes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, description, category, questions }) });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || 'Не удалось сохранить квиз');
+      }
+      setSaved(true);
+      setTitle(''); setDescription(''); setCategory('Мой квиз'); setQuestions([emptyQuestion()]);
+      await onSaved();
+    } catch (saveError) {
+      setError(`Не удалось сохранить: ${saveError.message}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  return <form className="builder-form" onSubmit={save}><div className="builder-head"><div><h3>Новый квиз</h3><p className="muted">Добавьте вопросы, ответы и пояснения для игроков.</p></div><span className="question-total">{questions.length} {questions.length === 1 ? 'вопрос' : 'вопроса'}</span></div><div className="builder-meta"><label>Название<input required value={title} placeholder="Например, Квиз для команды" onChange={(event) => setTitle(event.target.value)} /></label><label>Категория<input value={category} onChange={(event) => setCategory(event.target.value)} /></label><label className="full-field">Описание<textarea value={description} placeholder="О чём этот квиз?" onChange={(event) => setDescription(event.target.value)} /></label></div>{questions.map((question, questionIndex) => <div className="builder-question" key={questionIndex}><div className="builder-question-top"><strong>Вопрос {questionIndex + 1}</strong>{questions.length > 1 && <button type="button" className="icon-button" onClick={() => setQuestions((current) => current.filter((_, index) => index !== questionIndex))} title="Удалить вопрос"><Trash2 size={16} /></button>}</div><input required value={question.text} placeholder="Текст вопроса" onChange={(event) => updateQuestion(questionIndex, 'text', event.target.value)} /><div className="builder-options">{question.options.map((option, optionIndex) => <div className="builder-option" key={optionIndex}><button type="button" className={question.correct_option_index === optionIndex ? 'correct-toggle selected' : 'correct-toggle'} onClick={() => updateQuestion(questionIndex, 'correct_option_index', optionIndex)} title="Отметить правильным">{question.correct_option_index === optionIndex ? <Check size={15} /> : String.fromCharCode(65 + optionIndex)}</button><input required value={option} placeholder={`Вариант ${optionIndex + 1}`} onChange={(event) => updateOption(questionIndex, optionIndex, event.target.value)} /></div>)}</div><div className="builder-bottom"><input value={question.explanation} placeholder="Пояснение после ответа" onChange={(event) => updateQuestion(questionIndex, 'explanation', event.target.value)} /><label className="time-field">Секунд<input type="number" min="5" max="300" value={question.time_limit} onChange={(event) => updateQuestion(questionIndex, 'time_limit', Number(event.target.value))} /></label></div></div>)}<div className="builder-actions"><button type="button" className="secondary-button" onClick={() => setQuestions((current) => [...current, emptyQuestion()])}><Plus size={17} /> Добавить вопрос</button><button className="primary-button" disabled={saving || !title || questions.some((question) => !question.text || question.options.some((option) => !option))}>{saving ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />} {saving ? 'Сохраняем...' : saved ? 'Сохранено' : 'Сохранить квиз'}</button></div></form>;
+  return <form className="builder-form" onSubmit={save}><div className="builder-head"><div><h3>Новый квиз</h3><p className="muted">Добавьте вопросы, ответы и пояснения для игроков.</p></div><span className="question-total">{questions.length} {questions.length === 1 ? 'вопрос' : 'вопроса'}</span></div>{error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}<div className="builder-meta"><label>Название<input required value={title} placeholder="Например, Квиз для команды" onChange={(event) => setTitle(event.target.value)} /></label><label>Категория<input value={category} onChange={(event) => setCategory(event.target.value)} /></label><label className="full-field">Описание<textarea value={description} placeholder="О чём этот квиз?" onChange={(event) => setDescription(event.target.value)} /></label></div>{questions.map((question, questionIndex) => <div className="builder-question" key={questionIndex}><div className="builder-question-top"><strong>Вопрос {questionIndex + 1}</strong>{questions.length > 1 && <button type="button" className="icon-button" onClick={() => setQuestions((current) => current.filter((_, index) => index !== questionIndex))} title="Удалить вопрос"><Trash2 size={16} /></button>}</div><input required value={question.text} placeholder="Текст вопроса" onChange={(event) => updateQuestion(questionIndex, 'text', event.target.value)} /><div className="builder-options">{question.options.map((option, optionIndex) => <div className="builder-option" key={optionIndex}><button type="button" className={question.correct_option_index === optionIndex ? 'correct-toggle selected' : 'correct-toggle'} onClick={() => updateQuestion(questionIndex, 'correct_option_index', optionIndex)} title="Отметить правильным">{question.correct_option_index === optionIndex ? <Check size={15} /> : String.fromCharCode(65 + optionIndex)}</button><input required value={option} placeholder={`Вариант ${optionIndex + 1}`} onChange={(event) => updateOption(questionIndex, optionIndex, event.target.value)} /></div>)}</div><div className="builder-bottom"><input value={question.explanation} placeholder="Пояснение после ответа" onChange={(event) => updateQuestion(questionIndex, 'explanation', event.target.value)} /><label className="time-field">Секунд<input type="number" min="5" max="300" value={question.time_limit} onChange={(event) => updateQuestion(questionIndex, 'time_limit', Number(event.target.value))} /></label></div></div>)}<div className="builder-actions"><button type="button" className="secondary-button" onClick={() => setQuestions((current) => [...current, emptyQuestion()])}><Plus size={17} /> Добавить вопрос</button><button className="primary-button" disabled={saving || !title || questions.some((question) => !question.text || question.options.some((option) => !option))}>{saving ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />} {saving ? 'Сохраняем...' : saved ? 'Сохранено' : 'Сохранить квиз'}</button></div></form>;
 }
 
 function HostGame({ session, snapshot, send }) {

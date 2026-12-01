@@ -2,13 +2,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
 
-from app.db.database import get_db
-from app.db.models import Question, Quiz
+from app.db import database
+from app.db.models import Quiz
 
 router = APIRouter(prefix="/quizzes", tags=["quizzes"])
 
@@ -42,53 +40,23 @@ class QuizSummary(BaseModel):
 
 
 def _summary(quiz: Quiz) -> QuizSummary:
-    return QuizSummary(
-        id=quiz.id,
-        title=quiz.title,
-        description=quiz.description,
-        cover_emoji=quiz.cover_emoji,
-        cover_color=quiz.cover_color,
-        category=quiz.category,
-        question_count=len(quiz.questions),
-        created_at=quiz.created_at,
-    )
+    return QuizSummary(id=quiz.id, title=quiz.title, description=quiz.description, cover_emoji=quiz.cover_emoji, cover_color=quiz.cover_color, category=quiz.category, question_count=len(quiz.questions), created_at=quiz.created_at)
 
 
 @router.get("", response_model=list[QuizSummary])
-def list_quizzes(db: Session = Depends(get_db)) -> list[QuizSummary]:
-    quizzes = db.scalars(select(Quiz).options(selectinload(Quiz.questions)).order_by(Quiz.created_at)).all()
-    return [_summary(quiz) for quiz in quizzes]
+def list_quizzes() -> list[QuizSummary]:
+    return [_summary(quiz) for quiz in database.list_quizzes()]
 
 
 @router.post("", response_model=QuizSummary, status_code=status.HTTP_201_CREATED)
-def create_quiz(request: CreateQuizRequest, db: Session = Depends(get_db)) -> QuizSummary:
-    quiz = Quiz(
-        title=request.title,
-        description=request.description,
-        cover_emoji=request.cover_emoji,
-        cover_color=request.cover_color,
-        category=request.category,
-        questions=[
-            Question(
-                order_index=index,
-                text=question.text,
-                options_json=question.options,
-                correct_option_index=question.correct_option_index,
-                explanation=question.explanation,
-                time_limit=question.time_limit,
-            )
-            for index, question in enumerate(request.questions, start=1)
-        ],
-    )
-    db.add(quiz)
-    db.commit()
-    db.refresh(quiz)
+def create_quiz(request: CreateQuizRequest) -> QuizSummary:
+    quiz = database.create_quiz(request.title, request.description, request.cover_emoji, request.cover_color, request.category, [question.model_dump() for question in request.questions])
     return _summary(quiz)
 
 
 @router.get("/{quiz_id}", response_model=QuizSummary)
-def get_quiz(quiz_id: str, db: Session = Depends(get_db)) -> QuizSummary:
-    quiz = db.scalar(select(Quiz).where(Quiz.id == quiz_id).options(selectinload(Quiz.questions)))
+def get_quiz(quiz_id: str) -> QuizSummary:
+    quiz = database.get_quiz(quiz_id)
     if quiz is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Квиз не найден")
     return _summary(quiz)

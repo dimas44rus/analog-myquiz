@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
 
-from app.db.database import get_db
-from app.db.models import Quiz
+from app.db import database
 from app.game.schemas import CreateSessionResponse
 from app.services.quiz_service import record_to_domain
 from app.state import store
@@ -19,8 +16,8 @@ class CreateRoomRequest(BaseModel):
 
 
 @router.post("", response_model=CreateSessionResponse, status_code=status.HTTP_201_CREATED)
-async def create_room(request: CreateRoomRequest, db: Session = Depends(get_db)) -> CreateSessionResponse:
-    quiz = db.scalar(select(Quiz).where(Quiz.id == request.quiz_id).options(selectinload(Quiz.questions)))
+async def create_room(request: CreateRoomRequest) -> CreateSessionResponse:
+    quiz = database.get_quiz(request.quiz_id)
     if quiz is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Квиз не найден")
     try:
@@ -28,9 +25,4 @@ async def create_room(request: CreateRoomRequest, db: Session = Depends(get_db))
     except (ValueError, KeyError) as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     session = await store.create(domain_quiz)
-    return CreateSessionResponse(
-        session_id=session.id,
-        pin_code=session.pin_code,
-        host_token=session.host_token,
-        websocket_path=f"/api/v1/ws/sessions/{session.id}",
-    )
+    return CreateSessionResponse(session_id=session.id, pin_code=session.pin_code, host_token=session.host_token, websocket_path=f"/api/v1/ws/sessions/{session.id}")
