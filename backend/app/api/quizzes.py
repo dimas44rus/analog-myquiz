@@ -34,13 +34,15 @@ class QuizSummary(BaseModel):
     description: str
     cover_emoji: str
     cover_color: str
+    color: str
+    is_system: bool
     category: str
     question_count: int
     created_at: datetime
 
 
 def _summary(quiz: Quiz) -> QuizSummary:
-    return QuizSummary(id=quiz.id, title=quiz.title, description=quiz.description, cover_emoji=quiz.cover_emoji, cover_color=quiz.cover_color, category=quiz.category, question_count=len(quiz.questions), created_at=quiz.created_at)
+    return QuizSummary(id=quiz.id, title=quiz.title, description=quiz.description, cover_emoji=quiz.cover_emoji, cover_color=quiz.color, color=quiz.color, category=quiz.category, is_system=quiz.is_system, question_count=len(quiz.questions), created_at=quiz.created_at)
 
 
 @router.get("", response_model=list[QuizSummary])
@@ -52,6 +54,14 @@ def list_quizzes() -> list[QuizSummary]:
 def create_quiz(request: CreateQuizRequest) -> QuizSummary:
     quiz = database.create_quiz(request.title, request.description, request.cover_emoji, request.cover_color, request.category, [question.model_dump() for question in request.questions])
     return _summary(quiz)
+
+
+@router.delete("/{quiz_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_quiz(quiz_id: str) -> None:
+    if database.get_quiz(quiz_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Квиз не найден")
+    if not database.delete_quiz(quiz_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Системные квизы нельзя удалить")
 
 
 @router.get("/{quiz_id}", response_model=QuizSummary)

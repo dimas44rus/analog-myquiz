@@ -326,6 +326,12 @@ class GameSession:
             "deadline_at": self.state_deadline_at.isoformat() if self.state_deadline_at else None,
             "players_count": len([p for p in self.players.values() if p.status is not PlayerStatus.KICKED]),
         }
+        if role == "HOST":
+            payload["players"] = [
+                {"player_id": str(player.id), "nickname": player.nickname, "status": player.status.value}
+                for player in self.players.values()
+                if player.status is not PlayerStatus.KICKED
+            ]
         if self.current_question:
             payload["current_question"] = self._question_payload(
                 self.current_question,

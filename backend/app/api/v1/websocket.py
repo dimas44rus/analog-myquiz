@@ -6,10 +6,18 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.game.domain import DomainError, GameEvent
+from app.db import database
 from app.realtime.manager import Connection
 from app.state import manager, store
 
 router = APIRouter(prefix="/ws", tags=["realtime"])
+
+
+def _record_if_finished(session) -> None:
+    if session.state.value != "FINISHED":
+        return
+    ranking = session._finished_payload()["ranking"]
+    database.finish_game_session(str(session.id), len(session.players), ranking[0]["nickname"] if ranking else None)
 
 
 def _error_event(session_id: UUID, error: DomainError, command_id: str | None = None) -> GameEvent:
@@ -113,6 +121,7 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
                     )
                     session = await store.get(session_id)
                     await manager.broadcast(session, events)
+                    _record_if_finished(session)
                 elif event_name == "host.game.advance" and role == "HOST":
                     events = await store.mutate(
                         session_id,
@@ -122,6 +131,7 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
                     )
                     session = await store.get(session_id)
                     await manager.broadcast(session, events)
+                    _record_if_finished(session)
                 elif event_name == "player.answer.submit" and role == "PLAYER" and player_id is not None:
                     if not isinstance(command_id, str) or not command_id:
                         raise DomainError("INVALID_PAYLOAD", "Для ответа требуется command_id")
@@ -136,6 +146,7 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
                     )
                     session = await store.get(session_id)
                     await manager.broadcast(session, events)
+                    _record_if_finished(session)
                 else:
                     raise DomainError("FORBIDDEN_ROLE", "Команда недоступна для этой роли")
             except (DomainError, KeyError, TypeError, ValueError) as error:

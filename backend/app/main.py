@@ -10,6 +10,7 @@ from app.api.v1.websocket import router as websocket_router
 from app.api.quizzes import router as quizzes_router
 from app.api.rooms import router as rooms_router
 from app.db.database import init_database
+from app.db import database
 from app.state import manager, store
 
 
@@ -17,6 +18,9 @@ async def game_clock() -> None:
     while True:
         for session, events in await store.expire_all():
             await manager.broadcast(session, events)
+            if session.state.value == "FINISHED":
+                ranking = session._finished_payload()["ranking"]
+                database.finish_game_session(str(session.id), len(session.players), ranking[0]["nickname"] if ranking else None)
         await asyncio.sleep(0.25)
 
 

@@ -25,4 +25,5 @@ async def create_room(request: CreateRoomRequest) -> CreateSessionResponse:
     except (ValueError, KeyError) as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     session = await store.create(domain_quiz)
+    database.create_game_session(str(session.id), quiz.id, session.pin_code)
     return CreateSessionResponse(session_id=session.id, pin_code=session.pin_code, host_token=session.host_token, websocket_path=f"/api/v1/ws/sessions/{session.id}")

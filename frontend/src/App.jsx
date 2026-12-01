@@ -81,7 +81,7 @@ function App() {
       if (frame.event === 'answer.reveal.started') setSnapshot((current) => ({ ...current, state: 'ANSWER_REVEAL', ...frame.payload }));
       if (frame.event === 'leaderboard.updated') setSnapshot((current) => ({ ...current, state: 'LEADERBOARD', ...frame.payload }));
       if (frame.event === 'game.finished') setSnapshot((current) => ({ ...current, state: 'FINISHED', ...frame.payload }));
-      if (frame.event === 'lobby.player.joined') setSnapshot((current) => ({ ...current, players_count: frame.payload.players_count }));
+      if (frame.event === 'lobby.player.joined') setSnapshot((current) => ({ ...current, players_count: frame.payload.players_count, players: [...(current?.players || []), frame.payload.player] }));
       if (frame.event === 'player.answer.accepted') setNotice('Ответ принят');
     };
     socket.onerror = () => setError('Не удалось подключиться к игровому серверу');
@@ -151,6 +151,8 @@ function QuizLibrary({ setSession, connect }) {
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [removingId, setRemovingId] = useState(null);
 
   const loadQuizzes = async () => {
     setLoading(true);
@@ -166,6 +168,21 @@ function QuizLibrary({ setSession, connect }) {
   };
 
   useEffect(() => { loadQuizzes(); }, []);
+
+  const deleteQuiz = async () => {
+    if (!pendingDelete) return;
+    const quizId = pendingDelete.id;
+    setRemovingId(quizId);
+    try {
+      const response = await fetch(`${API_URL}/api/quizzes/${quizId}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || 'Не удалось удалить квиз');
+      window.setTimeout(() => { setQuizzes((current) => current.filter((quiz) => quiz.id !== quizId)); setRemovingId(null); setPendingDelete(null); }, 360);
+    } catch (deleteError) {
+      setRemovingId(null);
+      setPendingDelete(null);
+      setError(deleteError.message);
+    }
+  };
 
   const launch = async (quizId) => {
     setError('');
@@ -185,12 +202,13 @@ function QuizLibrary({ setSession, connect }) {
     <div className="library-heading"><div><h2>Выберите игру</h2><p className="muted">Запустите готовый квиз или соберите свой набор вопросов.</p></div><BookOpen size={32} className="library-heading-icon" /></div>
     <div className="library-tabs" role="tablist" aria-label="Библиотека ведущего"><button className={tab === 'ready' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('ready')}><BookOpen size={16} /> Готовые игры</button><button className={tab === 'builder' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('builder')}><Plus size={16} /> Конструктор</button></div>
     {error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}
-    {tab === 'builder' ? <QuizBuilder onSaved={async () => { await loadQuizzes(); setTab('ready'); }} /> : <div className="quiz-library">{loading ? <div className="loading-state"><LoaderCircle className="spin" size={20} /> Загружаем квизы...</div> : quizzes.map((quiz) => <QuizCard key={quiz.id} quiz={quiz} onLaunch={launch} />)}</div>}
+    {tab === 'builder' ? <QuizBuilder onSaved={async () => { await loadQuizzes(); setTab('ready'); }} /> : <div className="quiz-library">{loading ? <div className="loading-state"><LoaderCircle className="spin" size={20} /> Загружаем квизы...</div> : quizzes.map((quiz) => <QuizCard key={quiz.id} quiz={quiz} removing={removingId === quiz.id} onLaunch={launch} onDelete={() => setPendingDelete(quiz)} />)}</div>}
+    {pendingDelete && <div className="delete-dialog-backdrop" role="presentation"><div className="delete-dialog" role="dialog" aria-modal="true"><strong>Удалить квиз?</strong><p>«{pendingDelete.title}» и все его вопросы будут удалены.</p><div><button className="secondary-button" onClick={() => setPendingDelete(null)}>Отмена</button><button className="danger-button" onClick={deleteQuiz}><Trash2 size={16} /> Удалить</button></div></div></div>}
   </div>;
 }
 
-function QuizCard({ quiz, onLaunch }) {
-  return <article className="quiz-card"><div className="quiz-cover" style={{ background: quiz.cover_color }}><span>{quiz.cover_emoji}</span><small>{quiz.category}</small></div><div className="quiz-card-body"><h3>{quiz.title}</h3><p>{quiz.description}</p><div className="quiz-card-footer"><span>{quiz.question_count} вопросов</span><button className="card-action" onClick={() => onLaunch(quiz.id)}><Play size={15} /> Запустить</button></div></div></article>;
+function QuizCard({ quiz, onLaunch, onDelete, removing }) {
+  return <article className={removing ? 'quiz-card removing' : 'quiz-card'}><div className="quiz-cover" style={{ background: quiz.color || quiz.cover_color }}><span>{quiz.cover_emoji}</span><small>{quiz.category}</small>{quiz.is_system === false && <button className="delete-card-button" onClick={onDelete} title="Удалить квиз" aria-label={`Удалить квиз ${quiz.title}`}><Trash2 size={15} /></button>}</div><div className="quiz-card-body"><h3>{quiz.title}</h3><p>{quiz.description}</p><div className="quiz-card-footer"><span>{quiz.question_count} вопросов</span><button className="card-action" onClick={() => onLaunch(quiz.id)}><Play size={15} /> Запустить</button></div></div></article>;
 }
 
 function QuizBuilder({ onSaved }) {
@@ -244,9 +262,9 @@ function HostGame({ session, snapshot, send }) {
   const canAdvance = state === 'ANSWER_REVEAL' || state === 'LEADERBOARD';
   return <div className="game-view">
     <div className="room-header"><div><div className="room-label">ROOM PIN</div><button className="pin-code" onClick={copyPin} title="Скопировать PIN-код">{session.pin_code}<Copy size={18} /></button></div><div className="connection-badge"><span className="status-dot" /> LIVE</div></div>
-    {state === 'LOBBY' && <div className="lobby-stage"><div className="lobby-icon"><Users size={30} /></div><h2>Комната готова</h2><p className="muted">Пусть игроки откроют сайт и введут PIN-код.</p><div className="player-count"><strong>{snapshot?.players_count || 0}</strong><span>игроков в лобби</span></div><button className="primary-button wide" onClick={() => send('host.game.start', { expected_state_version: snapshot?.state_version || 0 })}><Play size={18} /> Начать игру</button></div>}
-    {state === 'FINISHED' && <div className="final-stage"><div className="trophy-line"><Trophy size={27} /> Игра завершена</div><h2>Финальный пьедестал</h2><Leaderboard top={snapshot?.podium} /></div>}
-    {state !== 'LOBBY' && state !== 'FINISHED' && <div className="question-stage"><div className="stage-meta"><span>Вопрос {snapshot?.question_position || 1} из {snapshot?.question_count || 1}</span><span className={countdown !== null && countdown <= 5 ? 'timer urgent' : 'timer'}><Clock3 size={16} /> {countdown ?? '--'} сек</span></div>{snapshot?.current_question && <><h2>{snapshot.current_question.prompt}</h2><div className="answers-grid">{snapshot.current_question.options.map((option) => <div className={snapshot.correct_option_ids?.includes(option.id) ? 'answer-card correct' : 'answer-card'} key={option.id}><span className="answer-letter">{String.fromCharCode(64 + option.position)}</span><span>{option.text}</span>{snapshot.correct_option_ids?.includes(option.id) && <CheckCircle2 size={18} />}</div>)}</div></>}{state === 'QUESTION_ACTIVE' && <div className="waiting-bar"><Radio size={17} /> Ответы принимаются <span>{snapshot?.players_count || 0} игроков</span></div>}{state === 'ANSWER_REVEAL' && <>{<div className="reveal-bar"><Trophy size={17} /> Правильный ответ раскрыт</div>}{snapshot.explanation && <div className="explanation host-explanation">{snapshot.explanation}</div>}</>}{state === 'LEADERBOARD' && <Leaderboard top={snapshot?.top} />}{canAdvance && <button className="primary-button wide" onClick={() => send('host.game.advance', { expected_state_version: snapshot?.state_version })}><ArrowRight size={18} /> {state === 'LEADERBOARD' ? 'Следующий вопрос' : 'Показать рейтинг'}</button>}</div>}
+    {state === 'LOBBY' && <div className="lobby-stage"><div className="lobby-icon"><Users size={30} /></div><h2>Комната готова</h2><p className="muted">Пусть игроки откроют сайт и введут PIN-код.</p><div className="player-count"><strong>{snapshot?.players_count || 0}</strong><span>игроков в лобби</span></div><div className="player-badges">{(snapshot?.players || []).map((player) => <span className="player-badge" key={player.player_id}><span className="status-dot" />{player.nickname}</span>)}</div><button className="primary-button wide" onClick={() => send('host.game.start', { expected_state_version: snapshot?.state_version || 0 })}><Play size={18} /> Начать игру</button></div>}
+    {state === 'FINISHED' && <div className="final-stage"><Confetti /><div className="trophy-line"><Trophy size={27} /> Игра завершена</div><h2>Финальный пьедестал</h2><Leaderboard top={snapshot?.podium} /></div>}
+    {state !== 'LOBBY' && state !== 'FINISHED' && <div className="question-stage" key={`${state}-${snapshot?.current_question?.id || 'round'}`}><div className="stage-meta"><span>Вопрос {snapshot?.question_position || 1} из {snapshot?.question_count || 1}</span><span className={countdown !== null && countdown <= 5 ? 'timer urgent' : 'timer'}><Clock3 size={16} /> {countdown ?? '--'} сек</span></div>{state === 'QUESTION_ACTIVE' && <div className={countdown !== null && countdown <= 5 ? 'timer-track danger' : 'timer-track'}><span style={{ width: `${Math.min(100, Math.max(0, (countdown / (snapshot?.current_question?.time_limit_seconds || 30)) * 100))}%` }} /></div>}{snapshot?.current_question && <><h2>{snapshot.current_question.prompt}</h2><div className="answers-grid">{snapshot.current_question.options.map((option) => <div className={snapshot.correct_option_ids?.includes(option.id) ? 'answer-card correct' : 'answer-card'} key={option.id}><span className="answer-letter">{String.fromCharCode(64 + option.position)}</span><span>{option.text}</span>{snapshot.correct_option_ids?.includes(option.id) && <CheckCircle2 size={18} />}</div>)}</div></>}{state === 'QUESTION_ACTIVE' && <div className="waiting-bar"><Radio size={17} /> Ответы принимаются <span>{snapshot?.players_count || 0} игроков</span></div>}{state === 'ANSWER_REVEAL' && <>{<div className="reveal-bar"><Trophy size={17} /> Правильный ответ раскрыт</div>}{snapshot.explanation && <div className="explanation host-explanation">{snapshot.explanation}</div>}</>}{state === 'LEADERBOARD' && <Leaderboard top={snapshot?.top} />}{canAdvance && <button className="primary-button wide" onClick={() => send('host.game.advance', { expected_state_version: snapshot?.state_version })}><ArrowRight size={18} /> {state === 'LEADERBOARD' ? 'Следующий вопрос' : 'Показать рейтинг'}</button>}</div>}
   </div>;
 }
 
@@ -291,6 +309,10 @@ function PlayerGame({ session, snapshot }) {
 
 function Leaderboard({ top = [], self }) {
   return <div className="leaderboard">{top.slice(0, 5).map((player) => <div className="leader-row" key={player.player_id}><span className="rank">{player.rank}</span><span className="leader-name">{player.nickname}</span><strong>{player.score}</strong></div>)}{self && <div className="self-row"><span>Вы</span><strong>#{self.rank} · {self.score}</strong></div>}</div>;
+}
+
+function Confetti() {
+  return <div className="confetti" aria-hidden="true">{Array.from({ length: 18 }, (_, index) => <i key={index} style={{ '--i': index }} />)}</div>;
 }
 
 function ShieldIcon() { return <span className="shield-icon" aria-hidden="true">✓</span>; }

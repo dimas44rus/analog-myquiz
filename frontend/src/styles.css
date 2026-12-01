@@ -232,3 +232,41 @@ textarea:focus, input:focus { border-color: #6654d9; box-shadow: 0 0 0 3px #eeea
 @keyframes save-pulse { 50% { box-shadow: 0 8px 22px rgba(102,84,217,.45); } }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+.quiz-card { position: relative; }
+.quiz-card.removing { animation: card-remove .36s forwards; pointer-events: none; }
+.quiz-cover { position: relative; }
+.delete-card-button { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid rgba(255,255,255,.45); border-radius: 8px; color: #fff; background: rgba(36,29,70,.28); opacity: 0; transform: scale(.8); transition: opacity .18s, transform .18s, background .18s; }
+.quiz-card:hover .delete-card-button, .delete-card-button:focus-visible { opacity: 1; transform: scale(1); }
+.delete-card-button:hover { background: #c84f62; }
+.delete-dialog-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgba(33,27,68,.28); backdrop-filter: blur(5px); animation: fade-in .18s both; }
+.delete-dialog { width: min(390px, 100%); padding: 22px; border: 1px solid #e4e0f4; border-radius: 14px; background: #fff; box-shadow: 0 24px 70px rgba(37,27,92,.2); animation: dialog-in .22s both; }
+.delete-dialog strong { font-size: 19px; }
+.delete-dialog p { margin: 10px 0 20px; color: #737b87; line-height: 1.45; font-size: 13px; }
+.delete-dialog > div { display: flex; justify-content: flex-end; gap: 9px; }
+.danger-button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 8px; padding: 9px 12px; color: #fff; background: #c84f62; font-weight: 800; }
+.danger-button:hover { background: #ae3e51; }
+.player-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: 420px; margin: 0 0 24px; }
+.player-badge { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid #e4e1f1; border-radius: 999px; color: #51477a; background: #faf9ff; font-size: 12px; font-weight: 750; animation: pop-in .35s both; }
+.timer-track { height: 6px; margin-top: 14px; overflow: hidden; border-radius: 99px; background: #e7f5ee; }
+.timer-track span { display: block; height: 100%; border-radius: inherit; background: #209a73; transition: width .25s linear, background .25s; }
+.timer-track.danger { background: #ffe7e5; animation: timer-pulse .8s infinite; }
+.timer-track.danger span { background: #d85d55; }
+.question-stage { animation: question-in .42s both; }
+.leader-row { animation: leaderboard-in .4s both; }
+.leader-row:nth-child(2) { animation-delay: .12s; }
+.leader-row:nth-child(3) { animation-delay: .24s; }
+.leader-row:nth-child(4) { animation-delay: .36s; }
+.leader-row:nth-child(5) { animation-delay: .48s; }
+.confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: 22%; left: calc(5% + (var(--i) * 5%)); width: 7px; height: 14px; background: #6654d9; transform: rotate(calc(var(--i) * 31deg)); animation: confetti-fall 1.8s calc(var(--i) * .08s) ease-out both; }
+.confetti i:nth-child(3n) { background: #209a73; }
+.confetti i:nth-child(4n) { background: #c88624; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.75); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes question-in { from { opacity: 0; transform: translateX(22px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes leaderboard-in { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes timer-pulse { 50% { box-shadow: 0 0 0 4px rgba(216,93,85,.12); } }
+@keyframes confetti-fall { from { opacity: 0; transform: translateY(-20px) rotate(0); } 20% { opacity: 1; } to { opacity: 0; transform: translateY(300px) rotate(270deg); } }
+@keyframes card-remove { to { opacity: 0; transform: scale(.82); max-height: 0; margin: 0; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }

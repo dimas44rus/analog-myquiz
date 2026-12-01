@@ -11,44 +11,86 @@ from uuid import uuid4
 from app.db.models import Question, Quiz
 from app.db.seed import SEED_QUIZZES
 
-DATABASE_PATH = Path(os.getenv("SQLITE_PATH", "analog_myquiz.db"))
+DATABASE_PATH = Path(os.getenv("SQLITE_PATH", Path(__file__).resolve().parents[2] / "myquiz.db"))
+LEGACY_DATABASE_PATH = Path(__file__).resolve().parents[3] / "analog_myquiz.db"
 
 
 def _connection() -> sqlite3.Connection:
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
+def _create_schema(db: sqlite3.Connection) -> None:
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS quizzes (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'Общее', color TEXT NOT NULL DEFAULT '#6654d9',
+            is_system INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, cover_emoji TEXT NOT NULL DEFAULT '🎯'
+        );
+        CREATE TABLE IF NOT EXISTS questions (
+            id TEXT PRIMARY KEY, quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+            order_index INTEGER NOT NULL, text TEXT NOT NULL, options_json TEXT NOT NULL,
+            correct_index INTEGER NOT NULL, explanation TEXT NOT NULL DEFAULT '', time_limit INTEGER NOT NULL DEFAULT 30
+        );
+        CREATE TABLE IF NOT EXISTS game_sessions (
+            id TEXT PRIMARY KEY, quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE SET NULL,
+            pin_code TEXT NOT NULL, played_at TEXT NOT NULL, players_count INTEGER NOT NULL DEFAULT 0,
+            winner_name TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
+        """
+    )
+    session_columns = db.execute("PRAGMA table_info(game_sessions)").fetchall()
+    quiz_id_column = next((column for column in session_columns if column[1] == "quiz_id"), None)
+    if quiz_id_column is not None and quiz_id_column[3]:
+        db.execute("ALTER TABLE game_sessions RENAME TO game_sessions_legacy")
+        db.execute("""CREATE TABLE game_sessions (
+            id TEXT PRIMARY KEY, quiz_id TEXT REFERENCES quizzes(id) ON DELETE SET NULL,
+            pin_code TEXT NOT NULL, played_at TEXT NOT NULL, players_count INTEGER NOT NULL DEFAULT 0,
+            winner_name TEXT
+        )""")
+        db.execute("INSERT INTO game_sessions SELECT id, quiz_id, pin_code, played_at, players_count, winner_name FROM game_sessions_legacy")
+        db.execute("DROP TABLE game_sessions_legacy")
+
+
+def _copy_legacy(db: sqlite3.Connection) -> None:
+    if not LEGACY_DATABASE_PATH.exists() or DATABASE_PATH.resolve() == LEGACY_DATABASE_PATH.resolve():
+        return
+    legacy = sqlite3.connect(LEGACY_DATABASE_PATH)
+    legacy.row_factory = sqlite3.Row
+    try:
+        rows = legacy.execute("SELECT * FROM quizzes").fetchall()
+        for row in rows:
+            db.execute("INSERT OR IGNORE INTO quizzes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (row["id"], row["title"], row["description"], row["category"], row["cover_color"], 0, row["created_at"], row["cover_emoji"]))
+            questions = legacy.execute("SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index", (row["id"],)).fetchall()
+            for question in questions:
+                db.execute("INSERT OR IGNORE INTO questions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (question["id"], question["quiz_id"], question["order_index"], question["text"], question["options_json"], question["correct_option_index"], question["explanation"], question["time_limit"]))
+    finally:
+        legacy.close()
+
+
 def init_database() -> None:
     with _connection() as db:
-        db.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS quizzes (
-                id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
-                cover_emoji TEXT NOT NULL, cover_color TEXT NOT NULL,
-                category TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS questions (
-                id TEXT PRIMARY KEY, quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
-                order_index INTEGER NOT NULL, text TEXT NOT NULL, options_json TEXT NOT NULL,
-                correct_option_index INTEGER NOT NULL, explanation TEXT NOT NULL, time_limit INTEGER NOT NULL
-            );
-            """
-        )
+        _create_schema(db)
+        _copy_legacy(db)
+        for quiz in SEED_QUIZZES:
+            db.execute("UPDATE quizzes SET is_system = 1 WHERE title = ?", (quiz["title"],))
         if db.execute("SELECT 1 FROM quizzes LIMIT 1").fetchone() is None:
             for quiz in SEED_QUIZZES:
                 quiz_id = str(uuid4())
                 now = datetime.now(timezone.utc).isoformat()
-                db.execute("INSERT INTO quizzes VALUES (?, ?, ?, ?, ?, ?, ?)", (quiz_id, quiz["title"], quiz["description"], quiz["cover_emoji"], quiz["cover_color"], quiz["category"], now))
+                db.execute("INSERT INTO quizzes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (quiz_id, quiz["title"], quiz["description"], quiz["category"], quiz["cover_color"], 1, now, quiz["cover_emoji"]))
                 for index, question in enumerate(quiz["questions"], start=1):
                     text, options, correct_index, explanation, time_limit = question
                     db.execute("INSERT INTO questions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (str(uuid4()), quiz_id, index, text, json.dumps(options, ensure_ascii=False), correct_index, explanation, time_limit))
 
 
 def _to_quiz(row: sqlite3.Row, questions: list[sqlite3.Row]) -> Quiz:
-    return Quiz(id=row["id"], title=row["title"], description=row["description"], cover_emoji=row["cover_emoji"], cover_color=row["cover_color"], category=row["category"], created_at=datetime.fromisoformat(row["created_at"]), questions=[Question(id=q["id"], quiz_id=q["quiz_id"], order_index=q["order_index"], text=q["text"], options_json=json.loads(q["options_json"]), correct_option_index=q["correct_option_index"], explanation=q["explanation"], time_limit=q["time_limit"]) for q in questions])
+    return Quiz(id=row["id"], title=row["title"], description=row["description"], category=row["category"], color=row["color"], is_system=bool(row["is_system"]), created_at=datetime.fromisoformat(row["created_at"]), cover_emoji=row["cover_emoji"], questions=[Question(id=q["id"], quiz_id=q["quiz_id"], order_index=q["order_index"], text=q["text"], options_json=json.loads(q["options_json"]), correct_option_index=q["correct_index"], explanation=q["explanation"], time_limit=q["time_limit"]) for q in questions])
 
 
 def list_quizzes() -> list[Quiz]:
@@ -60,19 +102,32 @@ def list_quizzes() -> list[Quiz]:
 def get_quiz(quiz_id: str) -> Quiz | None:
     with _connection() as db:
         row = db.execute("SELECT * FROM quizzes WHERE id = ?", (quiz_id,)).fetchone()
-        if row is None:
-            return None
-        return _to_quiz(row, db.execute("SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index", (quiz_id,)).fetchall())
+        return None if row is None else _to_quiz(row, db.execute("SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index", (quiz_id,)).fetchall())
 
 
-def create_quiz(title: str, description: str, cover_emoji: str, cover_color: str, category: str, questions: list[dict]) -> Quiz:
+def create_quiz(title: str, description: str, cover_emoji: str, color: str, category: str, questions: list[dict]) -> Quiz:
     quiz_id = str(uuid4())
-    created_at = datetime.now(timezone.utc)
     with _connection() as db:
-        db.execute("INSERT INTO quizzes VALUES (?, ?, ?, ?, ?, ?, ?)", (quiz_id, title, description, cover_emoji, cover_color, category, created_at.isoformat()))
+        db.execute("INSERT INTO quizzes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (quiz_id, title, description, category, color, 0, datetime.now(timezone.utc).isoformat(), cover_emoji))
         for index, question in enumerate(questions, start=1):
-            db.execute("INSERT INTO questions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (str(uuid4()), quiz_id, index, question["text"], json.dumps(question["options"]), question["correct_option_index"], question["explanation"], question["time_limit"]))
+            db.execute("INSERT INTO questions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (str(uuid4()), quiz_id, index, question["text"], json.dumps(question["options"], ensure_ascii=False), question["correct_option_index"], question["explanation"], question["time_limit"]))
     return get_quiz(quiz_id)
+
+
+def delete_quiz(quiz_id: str) -> bool:
+    with _connection() as db:
+        cursor = db.execute("DELETE FROM quizzes WHERE id = ? AND is_system = 0", (quiz_id,))
+        return cursor.rowcount > 0
+
+
+def create_game_session(session_id: str, quiz_id: str, pin_code: str) -> None:
+    with _connection() as db:
+        db.execute("INSERT OR REPLACE INTO game_sessions (id, quiz_id, pin_code, played_at, players_count, winner_name) VALUES (?, ?, ?, ?, 0, NULL)", (session_id, quiz_id, pin_code, datetime.now(timezone.utc).isoformat()))
+
+
+def finish_game_session(session_id: str, players_count: int, winner_name: str | None) -> None:
+    with _connection() as db:
+        db.execute("UPDATE game_sessions SET players_count = ?, winner_name = ?, played_at = ? WHERE id = ?", (players_count, winner_name, datetime.now(timezone.utc).isoformat(), session_id))
 
 
 def get_db() -> Generator[None, None, None]:

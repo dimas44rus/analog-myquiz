@@ -21,8 +21,23 @@ class Quiz:
     id: str
     title: str
     description: str
-    cover_emoji: str
-    cover_color: str
     category: str
+    color: str
+    is_system: bool
     created_at: datetime
     questions: list[Question] = field(default_factory=list)
+    cover_emoji: str = "🎯"
+
+    @property
+    def cover_color(self) -> str:
+        return self.color
+
+
+@dataclass(slots=True)
+class GameSessionRecord:
+    id: str
+    quiz_id: str
+    pin_code: str
+    played_at: datetime
+    players_count: int
+    winner_name: str | None
