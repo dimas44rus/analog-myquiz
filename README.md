@@ -21,6 +21,7 @@
 - Frontend: React, TypeScript, Vite.
 - Backend: Python, FastAPI, Pydantic.
 - База данных: PostgreSQL, SQLAlchemy 2, Alembic.
+- Real-time: WebSocket через FastAPI, Redis для активного состояния и блокировок.
 - Тестирование: Pytest для backend, Playwright для сценариев пользователя.
 - Качество кода: Ruff и mypy для Python, ESLint и Prettier для frontend.
 - Локальный запуск сервисов: Docker Compose.
