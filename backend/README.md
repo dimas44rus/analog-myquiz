@@ -2,13 +2,15 @@
 
 Первый вертикальный срез backend реализует доменное ядро игры и development HTTP/WebSocket API. Он покрывает базовый сценарий ведущего и игрока в одном процессе.
 
+SQLite-база `analog_myquiz.db` создаётся автоматически при первом запуске. Seed добавляет три готовых квиза по восемь вопросов; повторный запуск существующие данные не перезаписывает.
+
 ## Запуск
 
 Из корня проекта:
 
 ```bash
 python -m venv .venv
-python -m pip install -e ".[dev]"
+py -3 -m pip install -e ".[dev]"
 uvicorn app.main:app --app-dir backend --reload
 ```
 
@@ -24,6 +26,9 @@ python -m ruff check backend
 - `GET /api/v1/health`
 - `POST /api/v1/sessions` — создать development-сессию из квиза.
 - `POST /api/v1/sessions/join` — подключить игрока по PIN-коду.
+- `GET /api/quizzes` — библиотека готовых квизов.
+- `POST /api/quizzes` — сохранить многовопросный квиз из конструктора.
+- `POST /api/rooms` — создать комнату по `quiz_id`.
 - `WS /api/v1/ws/sessions/{session_id}` — host/player WebSocket.
 
 Frontend MVP запускается отдельно на `http://127.0.0.1:5173` и обращается к этому API.

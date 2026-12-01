@@ -53,6 +53,15 @@ class SessionStore:
     async def snapshot(self, session_id: UUID, *, role: str, player_id: UUID | None) -> dict:
         return await self.mutate(session_id, lambda session: session.snapshot(role=role, player_id=player_id))
 
+    async def expire_all(self) -> list[tuple[GameSession, list[GameEvent]]]:
+        expired: list[tuple[GameSession, list[GameEvent]]] = []
+        for session_id, session in list(self._sessions.items()):
+            async with self._locks[session_id]:
+                events = session.expire()
+                if events:
+                    expired.append((session, events))
+        return expired
+
     async def join(self, pin_code: str, nickname: str) -> tuple[GameSession, Player]:
         session = await self.get_by_pin(pin_code)
         async with self._locks[session.id]:

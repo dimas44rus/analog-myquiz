@@ -48,6 +48,7 @@
 Backend и frontend запускаются в двух терминалах:
 
 ```bash
+py -3 -m pip install -e ".[dev]"
 py -3 -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 cd frontend
 npm install

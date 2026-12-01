@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
   CircleAlert,
@@ -9,11 +10,13 @@ import {
   Gamepad2,
   LoaderCircle,
   MonitorPlay,
+  Plus,
   Play,
   Radio,
   RotateCcw,
   Send,
   Smartphone,
+  Trash2,
   Trophy,
   Users,
   Wifi,
@@ -23,12 +26,6 @@ import {
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 const WS_URL = API_URL.replace(/^http/, 'ws');
-
-const initialQuestion = {
-  prompt: 'Столица Франции?',
-  options: ['Париж', 'Рим', 'Берлин', 'Мадрид'],
-  correct: 0,
-};
 
 function useCountdown(deadline) {
   const [remaining, setRemaining] = useState(null);
@@ -145,43 +142,77 @@ function App() {
 }
 
 function HostView({ session, snapshot, setSession, connect, send }) {
-  if (!session) return <CreateRoom setSession={setSession} connect={connect} />;
+  if (!session) return <QuizLibrary setSession={setSession} connect={connect} />;
   return <HostGame session={session} snapshot={snapshot} send={send} />;
 }
 
-function CreateRoom({ setSession, connect }) {
-  const [title, setTitle] = useState('Вечерний квиз');
-  const [question, setQuestion] = useState(initialQuestion);
-  const [loading, setLoading] = useState(false);
+function QuizLibrary({ setSession, connect }) {
+  const [tab, setTab] = useState('ready');
+  const [quizzes, setQuizzes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const updateOption = (index, value) => setQuestion((current) => ({ ...current, options: current.options.map((item, itemIndex) => itemIndex === index ? value : item) }));
-
-  const create = async (event) => {
-    event.preventDefault();
+  const loadQuizzes = async () => {
     setLoading(true);
-    const response = await fetch(`${API_URL}/api/v1/sessions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, questions: [{ prompt: question.prompt, options: question.options.map((text, index) => ({ text, is_correct: index === question.correct })), time_limit_seconds: 30, base_score: 1000, allow_multiple_answers: false }] }),
-    });
+    try {
+      const response = await fetch(`${API_URL}/api/quizzes`);
+      if (!response.ok) throw new Error('Не удалось загрузить библиотеку квизов');
+      setQuizzes(await response.json());
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { loadQuizzes(); }, []);
+
+  const launch = async (quizId) => {
+    setError('');
+    const response = await fetch(`${API_URL}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiz_id: quizId }) });
     const data = await response.json();
-    setLoading(false);
-    if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Не удалось создать комнату');
+    if (!response.ok) { setError(data.detail || 'Не удалось запустить комнату'); return; }
     setSession({ ...data, role: 'HOST' });
     connect({ sessionId: data.session_id, role: 'HOST', token: data.host_token });
   };
 
-  return <div className="form-view">
+  return <div className="library-view">
     <div className="section-kicker"><span className="kicker-icon"><MonitorPlay size={18} /></span><span>Режим ведущего</span></div>
-    <h2>Создайте игровую комнату</h2>
-    <p className="muted">Один вопрос уже подготовлен для быстрого запуска локального MVP.</p>
-    <form onSubmit={create} className="quiz-form">
-      <label>Название квиза<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-      <label>Текст вопроса<input value={question.prompt} onChange={(event) => setQuestion((current) => ({ ...current, prompt: event.target.value }))} /></label>
-      <div className="options-form"><div className="label-row"><span>Варианты ответа</span><span className="muted small">Выберите правильный</span></div>{question.options.map((option, index) => <div className="option-input" key={index}><button type="button" className={question.correct === index ? 'correct-toggle selected' : 'correct-toggle'} onClick={() => setQuestion((current) => ({ ...current, correct: index }))} title="Отметить правильным">{question.correct === index ? <Check size={15} /> : String.fromCharCode(65 + index)}</button><input value={option} onChange={(event) => updateOption(index, event.target.value)} /></div>)}</div>
-      <button className="primary-button" disabled={loading}>{loading ? <LoaderCircle className="spin" size={18} /> : <Play size={18} />} {loading ? 'Создаём...' : 'Создать комнату'} <ArrowRight size={17} /></button>
-    </form>
+    <div className="library-heading"><div><h2>Выберите игру</h2><p className="muted">Запустите готовый квиз или соберите свой набор вопросов.</p></div><BookOpen size={32} className="library-heading-icon" /></div>
+    <div className="library-tabs" role="tablist" aria-label="Библиотека ведущего"><button className={tab === 'ready' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('ready')}><BookOpen size={16} /> Готовые игры</button><button className={tab === 'builder' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('builder')}><Plus size={16} /> Конструктор</button></div>
+    {error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}
+    {tab === 'builder' ? <QuizBuilder onSaved={async () => { await loadQuizzes(); setTab('ready'); }} /> : <div className="quiz-library">{loading ? <div className="loading-state"><LoaderCircle className="spin" size={20} /> Загружаем квизы...</div> : quizzes.map((quiz) => <QuizCard key={quiz.id} quiz={quiz} onLaunch={launch} />)}</div>}
   </div>;
+}
+
+function QuizCard({ quiz, onLaunch }) {
+  return <article className="quiz-card"><div className="quiz-cover" style={{ background: quiz.cover_color }}><span>{quiz.cover_emoji}</span><small>{quiz.category}</small></div><div className="quiz-card-body"><h3>{quiz.title}</h3><p>{quiz.description}</p><div className="quiz-card-footer"><span>{quiz.question_count} вопросов</span><button className="card-action" onClick={() => onLaunch(quiz.id)}><Play size={15} /> Запустить</button></div></div></article>;
+}
+
+function QuizBuilder({ onSaved }) {
+  const emptyQuestion = () => ({ text: '', options: ['', '', '', ''], correct_option_index: 0, explanation: '', time_limit: 30 });
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('Мой квиз');
+  const [questions, setQuestions] = useState([emptyQuestion()]);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const updateQuestion = (questionIndex, field, value) => setQuestions((current) => current.map((question, index) => index === questionIndex ? { ...question, [field]: value } : question));
+  const updateOption = (questionIndex, optionIndex, value) => setQuestions((current) => current.map((question, index) => index === questionIndex ? { ...question, options: question.options.map((option, itemIndex) => itemIndex === optionIndex ? value : option) } : question));
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setSaved(false);
+    const response = await fetch(`${API_URL}/api/quizzes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, description, category, questions }) });
+    setSaving(false);
+    if (!response.ok) return;
+    setSaved(true);
+    setTitle(''); setDescription(''); setCategory('Мой квиз'); setQuestions([emptyQuestion()]);
+    await onSaved();
+  };
+
+  return <form className="builder-form" onSubmit={save}><div className="builder-head"><div><h3>Новый квиз</h3><p className="muted">Добавьте вопросы, ответы и пояснения для игроков.</p></div><span className="question-total">{questions.length} {questions.length === 1 ? 'вопрос' : 'вопроса'}</span></div><div className="builder-meta"><label>Название<input required value={title} placeholder="Например, Квиз для команды" onChange={(event) => setTitle(event.target.value)} /></label><label>Категория<input value={category} onChange={(event) => setCategory(event.target.value)} /></label><label className="full-field">Описание<textarea value={description} placeholder="О чём этот квиз?" onChange={(event) => setDescription(event.target.value)} /></label></div>{questions.map((question, questionIndex) => <div className="builder-question" key={questionIndex}><div className="builder-question-top"><strong>Вопрос {questionIndex + 1}</strong>{questions.length > 1 && <button type="button" className="icon-button" onClick={() => setQuestions((current) => current.filter((_, index) => index !== questionIndex))} title="Удалить вопрос"><Trash2 size={16} /></button>}</div><input required value={question.text} placeholder="Текст вопроса" onChange={(event) => updateQuestion(questionIndex, 'text', event.target.value)} /><div className="builder-options">{question.options.map((option, optionIndex) => <div className="builder-option" key={optionIndex}><button type="button" className={question.correct_option_index === optionIndex ? 'correct-toggle selected' : 'correct-toggle'} onClick={() => updateQuestion(questionIndex, 'correct_option_index', optionIndex)} title="Отметить правильным">{question.correct_option_index === optionIndex ? <Check size={15} /> : String.fromCharCode(65 + optionIndex)}</button><input required value={option} placeholder={`Вариант ${optionIndex + 1}`} onChange={(event) => updateOption(questionIndex, optionIndex, event.target.value)} /></div>)}</div><div className="builder-bottom"><input value={question.explanation} placeholder="Пояснение после ответа" onChange={(event) => updateQuestion(questionIndex, 'explanation', event.target.value)} /><label className="time-field">Секунд<input type="number" min="5" max="300" value={question.time_limit} onChange={(event) => updateQuestion(questionIndex, 'time_limit', Number(event.target.value))} /></label></div></div>)}<div className="builder-actions"><button type="button" className="secondary-button" onClick={() => setQuestions((current) => [...current, emptyQuestion()])}><Plus size={17} /> Добавить вопрос</button><button className="primary-button" disabled={saving || !title || questions.some((question) => !question.text || question.options.some((option) => !option))}>{saving ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />} {saving ? 'Сохраняем...' : saved ? 'Сохранено' : 'Сохранить квиз'}</button></div></form>;
 }
 
 function HostGame({ session, snapshot, send }) {
@@ -192,7 +223,8 @@ function HostGame({ session, snapshot, send }) {
   return <div className="game-view">
     <div className="room-header"><div><div className="room-label">ROOM PIN</div><button className="pin-code" onClick={copyPin} title="Скопировать PIN-код">{session.pin_code}<Copy size={18} /></button></div><div className="connection-badge"><span className="status-dot" /> LIVE</div></div>
     {state === 'LOBBY' && <div className="lobby-stage"><div className="lobby-icon"><Users size={30} /></div><h2>Комната готова</h2><p className="muted">Пусть игроки откроют сайт и введут PIN-код.</p><div className="player-count"><strong>{snapshot?.players_count || 0}</strong><span>игроков в лобби</span></div><button className="primary-button wide" onClick={() => send('host.game.start', { expected_state_version: snapshot?.state_version || 0 })}><Play size={18} /> Начать игру</button></div>}
-    {state !== 'LOBBY' && <div className="question-stage"><div className="stage-meta"><span>Вопрос {snapshot?.question_position || 1} из {snapshot?.question_count || 1}</span><span className={countdown !== null && countdown <= 5 ? 'timer urgent' : 'timer'}><Clock3 size={16} /> {countdown ?? '--'} сек</span></div>{snapshot?.current_question && <><h2>{snapshot.current_question.prompt}</h2><div className="answers-grid">{snapshot.current_question.options.map((option) => <div className={snapshot.correct_option_ids?.includes(option.id) ? 'answer-card correct' : 'answer-card'} key={option.id}><span className="answer-letter">{String.fromCharCode(64 + option.position)}</span><span>{option.text}</span>{snapshot.correct_option_ids?.includes(option.id) && <CheckCircle2 size={18} />}</div>)}</div></>}{state === 'QUESTION_ACTIVE' && <div className="waiting-bar"><Radio size={17} /> Ответы принимаются <span>{snapshot?.players_count || 0} игроков</span></div>}{state === 'ANSWER_REVEAL' && <div className="reveal-bar"><Trophy size={17} /> Правильный ответ раскрыт</div>}{state === 'LEADERBOARD' && <Leaderboard top={snapshot?.top} />}{canAdvance && <button className="primary-button wide" onClick={() => send('host.game.advance', { expected_state_version: snapshot?.state_version })}><ArrowRight size={18} /> {state === 'LEADERBOARD' ? 'Следующий вопрос' : 'Показать рейтинг'}</button>}</div>}
+    {state === 'FINISHED' && <div className="final-stage"><div className="trophy-line"><Trophy size={27} /> Игра завершена</div><h2>Финальный пьедестал</h2><Leaderboard top={snapshot?.podium} /></div>}
+    {state !== 'LOBBY' && state !== 'FINISHED' && <div className="question-stage"><div className="stage-meta"><span>Вопрос {snapshot?.question_position || 1} из {snapshot?.question_count || 1}</span><span className={countdown !== null && countdown <= 5 ? 'timer urgent' : 'timer'}><Clock3 size={16} /> {countdown ?? '--'} сек</span></div>{snapshot?.current_question && <><h2>{snapshot.current_question.prompt}</h2><div className="answers-grid">{snapshot.current_question.options.map((option) => <div className={snapshot.correct_option_ids?.includes(option.id) ? 'answer-card correct' : 'answer-card'} key={option.id}><span className="answer-letter">{String.fromCharCode(64 + option.position)}</span><span>{option.text}</span>{snapshot.correct_option_ids?.includes(option.id) && <CheckCircle2 size={18} />}</div>)}</div></>}{state === 'QUESTION_ACTIVE' && <div className="waiting-bar"><Radio size={17} /> Ответы принимаются <span>{snapshot?.players_count || 0} игроков</span></div>}{state === 'ANSWER_REVEAL' && <>{<div className="reveal-bar"><Trophy size={17} /> Правильный ответ раскрыт</div>}{snapshot.explanation && <div className="explanation host-explanation">{snapshot.explanation}</div>}</>}{state === 'LEADERBOARD' && <Leaderboard top={snapshot?.top} />}{canAdvance && <button className="primary-button wide" onClick={() => send('host.game.advance', { expected_state_version: snapshot?.state_version })}><ArrowRight size={18} /> {state === 'LEADERBOARD' ? 'Следующий вопрос' : 'Показать рейтинг'}</button>}</div>}
   </div>;
 }
 

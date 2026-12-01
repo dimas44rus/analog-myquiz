@@ -180,6 +180,19 @@ class GameSession:
                 return player
         raise DomainError("UNAUTHORIZED", "Недействительный reconnect-токен")
 
+    def player_joined_event(self, player: Player) -> GameEvent:
+        return self._event(
+            "lobby.player.joined",
+            {
+                "player": {
+                    "player_id": str(player.id),
+                    "nickname": player.nickname,
+                    "joined_at": player.joined_at.isoformat(),
+                },
+                "players_count": len(self.players),
+            },
+        )
+
     def mark_disconnected(self, player_id: UUID, *, now: datetime | None = None) -> None:
         player = self._player(player_id)
         if player.status is not PlayerStatus.KICKED:
@@ -329,6 +342,9 @@ class GameSession:
                 "answer_status": "SUBMITTED" if current_answer else "NOT_ANSWERED",
             }
         return payload
+
+    def expire(self, *, now: datetime | None = None) -> list[GameEvent]:
+        return self._expire(now or utc_now())
 
     def project_event(self, event: GameEvent, *, role: str, player_id: UUID | None) -> dict[str, Any] | None:
         if event.target_role and event.target_role != role:

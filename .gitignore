@@ -39,6 +39,7 @@ logs/
 # Local databases and Docker volumes
 *.sqlite
 *.sqlite3
+*.db
 postgres-data/
 
 # Editors and operating systems

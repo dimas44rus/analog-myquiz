@@ -1,9 +1,34 @@
+from contextlib import asynccontextmanager
+import asyncio
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.health import router as health_router
 from app.api.v1.sessions import router as sessions_router
 from app.api.v1.websocket import router as websocket_router
+from app.api.quizzes import router as quizzes_router
+from app.api.rooms import router as rooms_router
+from app.db.database import init_database
+from app.state import manager, store
+
+
+async def game_clock() -> None:
+    while True:
+        for session, events in await store.expire_all():
+            await manager.broadcast(session, events)
+        await asyncio.sleep(0.25)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_database()
+    clock_task = asyncio.create_task(game_clock())
+    try:
+        yield
+    finally:
+        clock_task.cancel()
+        await asyncio.gather(clock_task, return_exceptions=True)
 
 
 def create_app() -> FastAPI:
@@ -11,6 +36,7 @@ def create_app() -> FastAPI:
         title="Analog MyQuiz API",
         version="0.1.0",
         description="Real-time quiz platform MVP API",
+        lifespan=lifespan,
     )
     application.add_middleware(
         CORSMiddleware,
@@ -22,6 +48,8 @@ def create_app() -> FastAPI:
     application.include_router(health_router, prefix="/api/v1")
     application.include_router(sessions_router, prefix="/api/v1")
     application.include_router(websocket_router, prefix="/api/v1")
+    application.include_router(quizzes_router, prefix="/api")
+    application.include_router(rooms_router, prefix="/api")
     return application
 
 

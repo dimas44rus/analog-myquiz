@@ -12,6 +12,7 @@ from app.game.schemas import (
     JoinSessionResponse,
 )
 from app.state import store
+from app.state import manager
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -71,6 +72,7 @@ async def join_session(request: JoinSessionRequest) -> JoinSessionResponse:
         session, player = await store.join(request.pin_code, request.nickname)
     except DomainError as error:
         raise _http_error(error) from error
+    await manager.broadcast(session, [session.player_joined_event(player)])
     return JoinSessionResponse(
         session_id=session.id,
         player_id=player.id,
