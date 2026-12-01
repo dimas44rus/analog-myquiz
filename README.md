@@ -19,10 +19,10 @@
 Исходники приложения пока не добавлены, поэтому ниже зафиксирован стартовый стек, который следует использовать при реализации. Если техническое решение изменится, его нужно одновременно обновить в этом разделе и в [документации](docs/README.md).
 
 - Frontend: React, TypeScript, Vite.
-- Backend: Node.js, TypeScript, Fastify.
-- База данных: PostgreSQL, Prisma.
-- Тестирование: Vitest для модульных тестов, Playwright для сценариев пользователя.
-- Качество кода: ESLint и Prettier.
+- Backend: Python, FastAPI, Pydantic.
+- База данных: PostgreSQL, SQLAlchemy 2, Alembic.
+- Тестирование: Pytest для backend, Playwright для сценариев пользователя.
+- Качество кода: Ruff и mypy для Python, ESLint и Prettier для frontend.
 - Локальный запуск сервисов: Docker Compose.
 
 ## Документация

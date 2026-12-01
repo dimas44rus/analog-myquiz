@@ -3,6 +3,17 @@ node_modules/
 .pnp/
 .pnp.js
 
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
 # Build and test output
 dist/
 build/

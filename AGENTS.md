@@ -72,14 +72,16 @@ test: cover answer scoring
 
 ## Команды по умолчанию
 
-Команды ниже являются ориентиром. Если в проекте появятся `package.json`, `Makefile` или CI-скрипты, использовать их как источник истины:
+Команды ниже являются ориентиром. Если в проекте появятся `pyproject.toml`, `package.json`, `Makefile` или CI-скрипты, использовать их как источник истины:
 
 ```bash
-npm install
-npm run lint
-npm test
-npm run build
+python -m venv .venv
+python -m pip install -r requirements.txt
+ruff check .
+pytest
 ```
+
+Для frontend использовать команды из `package.json`. Backend реализуется на FastAPI; синхронные блокирующие операции нельзя выполнять внутри async-обработчиков без вынесения в подходящий worker или отдельный сервис.
 
 ## Безопасность
 
