@@ -1,0 +1,244 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  Copy,
+  Gamepad2,
+  LoaderCircle,
+  MonitorPlay,
+  Play,
+  Radio,
+  RotateCcw,
+  Send,
+  Smartphone,
+  Trophy,
+  Users,
+  Wifi,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+const WS_URL = API_URL.replace(/^http/, 'ws');
+
+const initialQuestion = {
+  prompt: 'Столица Франции?',
+  options: ['Париж', 'Рим', 'Берлин', 'Мадрид'],
+  correct: 0,
+};
+
+function useCountdown(deadline) {
+  const [remaining, setRemaining] = useState(null);
+
+  useEffect(() => {
+    if (!deadline) {
+      setRemaining(null);
+      return undefined;
+    }
+    const tick = () => setRemaining(Math.max(0, Math.ceil((new Date(deadline).getTime() - Date.now()) / 1000)));
+    tick();
+    const interval = window.setInterval(tick, 250);
+    return () => window.clearInterval(interval);
+  }, [deadline]);
+
+  return remaining;
+}
+
+function App() {
+  const [mode, setMode] = useState('host');
+  const [session, setSession] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const socketRef = useRef(null);
+
+  const connect = ({ sessionId, role, token, playerId }) => {
+    socketRef.current?.close();
+    const socket = new WebSocket(`${WS_URL}/api/v1/ws/sessions/${sessionId}`);
+    socketRef.current = socket;
+    window.__quizSocket = socket;
+    socket.onopen = () => {
+      socket.send(JSON.stringify({
+        event: 'connection.authenticate',
+        payload: {
+          protocol_version: 1,
+          role,
+          access_token: role === 'HOST' ? token : null,
+          reconnect_token: role === 'PLAYER' ? token : null,
+          last_sequence: 0,
+        },
+      }));
+    };
+    socket.onmessage = (message) => {
+      const frame = JSON.parse(message.data);
+      if (frame.event === 'session.snapshot') setSnapshot(frame.payload);
+      if (frame.event === 'connection.accepted') setNotice('Соединение установлено');
+      if (frame.event === 'error') setError(frame.payload?.message || 'Ошибка соединения');
+      if (frame.event === 'question.intro.started' || frame.event === 'question.active.started') {
+        setSnapshot((current) => ({ ...current, state: frame.event === 'question.intro.started' ? 'QUESTION_INTRO' : 'QUESTION_ACTIVE', ...frame.payload, current_question: frame.payload.question }));
+      }
+      if (frame.event === 'game.state.changed') setSnapshot((current) => ({ ...current, state: frame.payload.to, deadline_at: frame.payload.deadline_at, state_version: frame.state_version }));
+      if (frame.event === 'answer.reveal.started') setSnapshot((current) => ({ ...current, state: 'ANSWER_REVEAL', ...frame.payload }));
+      if (frame.event === 'leaderboard.updated') setSnapshot((current) => ({ ...current, state: 'LEADERBOARD', ...frame.payload }));
+      if (frame.event === 'game.finished') setSnapshot((current) => ({ ...current, state: 'FINISHED', ...frame.payload }));
+      if (frame.event === 'lobby.player.joined') setSnapshot((current) => ({ ...current, players_count: frame.payload.players_count }));
+      if (frame.event === 'player.answer.accepted') setNotice('Ответ принят');
+    };
+    socket.onerror = () => setError('Не удалось подключиться к игровому серверу');
+    socket.onclose = () => setNotice('Соединение закрыто');
+  };
+
+  useEffect(() => () => socketRef.current?.close(), []);
+
+  const send = (event, payload = {}) => {
+    if (socketRef.current?.readyState !== WebSocket.OPEN) {
+      setError('Соединение с игрой ещё не установлено');
+      return;
+    }
+    socketRef.current.send(JSON.stringify({ event, payload }));
+  };
+
+  const reset = () => {
+    socketRef.current?.close();
+    socketRef.current = null;
+    setSession(null);
+    setSnapshot(null);
+    setError('');
+    setNotice('');
+  };
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand"><span className="brand-mark"><Zap size={17} /></span><span>МайКвиз</span></div>
+        <div className="topbar-status"><span className="status-dot" /> MVP online</div>
+        {session && <button className="ghost-button" onClick={reset} title="Выйти из текущей комнаты"><RotateCcw size={16} /> Новая комната</button>}
+      </header>
+
+      <main className="main-grid">
+        <section className="intro-panel">
+          <div className="eyebrow">REAL-TIME QUIZ PLATFORM</div>
+          <h1>Викторина, которая держит ритм.</h1>
+          <p>Создайте комнату, поделитесь PIN-кодом и ведите игру в одном синхронном потоке.</p>
+          <div className="mode-switch" role="tablist" aria-label="Режим приложения">
+            <button className={mode === 'host' ? 'mode-button active' : 'mode-button'} onClick={() => { setMode('host'); reset(); }}><MonitorPlay size={17} /> Ведущий</button>
+            <button className={mode === 'player' ? 'mode-button active' : 'mode-button'} onClick={() => { setMode('player'); reset(); }}><Smartphone size={17} /> Игрок</button>
+          </div>
+          <div className="signal-list">
+            <div><Wifi size={16} /><span>Состояние игры синхронизировано</span></div>
+            <div><ShieldIcon /><span>Ответы раскрываются только после раунда</span></div>
+          </div>
+        </section>
+
+        <section className="workspace-panel">
+          {error && <div className="alert error"><CircleAlert size={18} /> {error}</div>}
+          {notice && !error && <div className="alert notice"><CheckCircle2 size={18} /> {notice}</div>}
+          {mode === 'host' ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} />}
+        </section>
+      </main>
+      <footer className="footer"><span>Аналог МайКвиз</span><span>FastAPI + WebSocket</span></footer>
+    </div>
+  );
+}
+
+function HostView({ session, snapshot, setSession, connect, send }) {
+  if (!session) return <CreateRoom setSession={setSession} connect={connect} />;
+  return <HostGame session={session} snapshot={snapshot} send={send} />;
+}
+
+function CreateRoom({ setSession, connect }) {
+  const [title, setTitle] = useState('Вечерний квиз');
+  const [question, setQuestion] = useState(initialQuestion);
+  const [loading, setLoading] = useState(false);
+
+  const updateOption = (index, value) => setQuestion((current) => ({ ...current, options: current.options.map((item, itemIndex) => itemIndex === index ? value : item) }));
+
+  const create = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    const response = await fetch(`${API_URL}/api/v1/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, questions: [{ prompt: question.prompt, options: question.options.map((text, index) => ({ text, is_correct: index === question.correct })), time_limit_seconds: 30, base_score: 1000, allow_multiple_answers: false }] }),
+    });
+    const data = await response.json();
+    setLoading(false);
+    if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Не удалось создать комнату');
+    setSession({ ...data, role: 'HOST' });
+    connect({ sessionId: data.session_id, role: 'HOST', token: data.host_token });
+  };
+
+  return <div className="form-view">
+    <div className="section-kicker"><span className="kicker-icon"><MonitorPlay size={18} /></span><span>Режим ведущего</span></div>
+    <h2>Создайте игровую комнату</h2>
+    <p className="muted">Один вопрос уже подготовлен для быстрого запуска локального MVP.</p>
+    <form onSubmit={create} className="quiz-form">
+      <label>Название квиза<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+      <label>Текст вопроса<input value={question.prompt} onChange={(event) => setQuestion((current) => ({ ...current, prompt: event.target.value }))} /></label>
+      <div className="options-form"><div className="label-row"><span>Варианты ответа</span><span className="muted small">Выберите правильный</span></div>{question.options.map((option, index) => <div className="option-input" key={index}><button type="button" className={question.correct === index ? 'correct-toggle selected' : 'correct-toggle'} onClick={() => setQuestion((current) => ({ ...current, correct: index }))} title="Отметить правильным">{question.correct === index ? <Check size={15} /> : String.fromCharCode(65 + index)}</button><input value={option} onChange={(event) => updateOption(index, event.target.value)} /></div>)}</div>
+      <button className="primary-button" disabled={loading}>{loading ? <LoaderCircle className="spin" size={18} /> : <Play size={18} />} {loading ? 'Создаём...' : 'Создать комнату'} <ArrowRight size={17} /></button>
+    </form>
+  </div>;
+}
+
+function HostGame({ session, snapshot, send }) {
+  const countdown = useCountdown(snapshot?.deadline_at);
+  const state = snapshot?.state || 'LOBBY';
+  const copyPin = () => navigator.clipboard?.writeText(session.pin_code);
+  const canAdvance = state === 'ANSWER_REVEAL' || state === 'LEADERBOARD';
+  return <div className="game-view">
+    <div className="room-header"><div><div className="room-label">ROOM PIN</div><button className="pin-code" onClick={copyPin} title="Скопировать PIN-код">{session.pin_code}<Copy size={18} /></button></div><div className="connection-badge"><span className="status-dot" /> LIVE</div></div>
+    {state === 'LOBBY' && <div className="lobby-stage"><div className="lobby-icon"><Users size={30} /></div><h2>Комната готова</h2><p className="muted">Пусть игроки откроют сайт и введут PIN-код.</p><div className="player-count"><strong>{snapshot?.players_count || 0}</strong><span>игроков в лобби</span></div><button className="primary-button wide" onClick={() => send('host.game.start', { expected_state_version: snapshot?.state_version || 0 })}><Play size={18} /> Начать игру</button></div>}
+    {state !== 'LOBBY' && <div className="question-stage"><div className="stage-meta"><span>Вопрос {snapshot?.question_position || 1} из {snapshot?.question_count || 1}</span><span className={countdown !== null && countdown <= 5 ? 'timer urgent' : 'timer'}><Clock3 size={16} /> {countdown ?? '--'} сек</span></div>{snapshot?.current_question && <><h2>{snapshot.current_question.prompt}</h2><div className="answers-grid">{snapshot.current_question.options.map((option) => <div className={snapshot.correct_option_ids?.includes(option.id) ? 'answer-card correct' : 'answer-card'} key={option.id}><span className="answer-letter">{String.fromCharCode(64 + option.position)}</span><span>{option.text}</span>{snapshot.correct_option_ids?.includes(option.id) && <CheckCircle2 size={18} />}</div>)}</div></>}{state === 'QUESTION_ACTIVE' && <div className="waiting-bar"><Radio size={17} /> Ответы принимаются <span>{snapshot?.players_count || 0} игроков</span></div>}{state === 'ANSWER_REVEAL' && <div className="reveal-bar"><Trophy size={17} /> Правильный ответ раскрыт</div>}{state === 'LEADERBOARD' && <Leaderboard top={snapshot?.top} />}{canAdvance && <button className="primary-button wide" onClick={() => send('host.game.advance', { expected_state_version: snapshot?.state_version })}><ArrowRight size={18} /> {state === 'LEADERBOARD' ? 'Следующий вопрос' : 'Показать рейтинг'}</button>}</div>}
+  </div>;
+}
+
+function PlayerView({ session, snapshot, setSession, connect }) {
+  if (!session) return <JoinRoom setSession={setSession} connect={connect} />;
+  return <PlayerGame session={session} snapshot={snapshot} />;
+}
+
+function JoinRoom({ setSession, connect }) {
+  const [pin, setPin] = useState('');
+  const [nickname, setNickname] = useState('');
+  const [loading, setLoading] = useState(false);
+  const join = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    const response = await fetch(`${API_URL}/api/v1/sessions/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin_code: pin, nickname }) });
+    const data = await response.json();
+    setLoading(false);
+    if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Не удалось войти в комнату');
+    setSession({ ...data, role: 'PLAYER' });
+    connect({ sessionId: data.session_id, role: 'PLAYER', token: data.reconnect_token, playerId: data.player_id });
+  };
+  return <div className="form-view player-form"><div className="section-kicker"><span className="kicker-icon player"><Smartphone size={18} /></span><span>Режим игрока</span></div><h2>Войдите в игру</h2><p className="muted">Введите код комнаты с экрана ведущего.</p><form onSubmit={join} className="quiz-form"><label>PIN-код<input className="pin-input" inputMode="numeric" maxLength="6" placeholder="000000" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} /></label><label>Ваш никнейм<input maxLength="32" placeholder="Например, Даша" value={nickname} onChange={(event) => setNickname(event.target.value)} /></label><button className="primary-button" disabled={loading || pin.length !== 6 || nickname.trim().length < 2}>{loading ? <LoaderCircle className="spin" size={18} /> : <Gamepad2 size={18} />} {loading ? 'Подключаем...' : 'Войти в комнату'} <ArrowRight size={17} /></button></form></div>;
+}
+
+function PlayerGame({ session, snapshot }) {
+  const countdown = useCountdown(snapshot?.deadline_at);
+  const [selected, setSelected] = useState([]);
+  const [submitted, setSubmitted] = useState(false);
+  const socket = useRef(null);
+  useEffect(() => { socket.current = window.__quizSocket; }, []);
+  useEffect(() => { setSelected([]); setSubmitted(false); }, [snapshot?.current_question?.id]);
+  const choose = (id) => { if (snapshot?.state !== 'QUESTION_ACTIVE' || submitted) return; setSelected([id]); };
+  const submit = () => { if (!selected.length || submitted || !socket.current) return; socket.current.send(JSON.stringify({ event: 'player.answer.submit', payload: { command_id: crypto.randomUUID(), question_id: snapshot.current_question.id, selected_option_ids: selected } })); setSubmitted(true); };
+  const state = snapshot?.state || 'LOBBY';
+  if (state === 'LOBBY') return <div className="player-wait"><div className="pulse-icon"><Radio size={28} /></div><h2>Вы в игре</h2><p className="muted">Смотрите на экран ведущего. Игра начнётся совсем скоро.</p><div className="player-name">{session.nickname}</div><span className="soft-status"><span className="status-dot" /> Подключено</span></div>;
+  if (state === 'QUESTION_INTRO') return <div className="player-wait"><div className="question-number">Вопрос {snapshot.question_position}</div><h2>Приготовьтесь</h2><p className="muted">Варианты появятся через несколько секунд.</p><div className="big-countdown">{countdown ?? 3}</div></div>;
+  if (state === 'ANSWER_REVEAL') return <div className="result-stage"><div className={snapshot.correct ? 'result-icon correct' : 'result-icon wrong'}>{snapshot.correct ? <CheckCircle2 size={36} /> : <XCircle size={36} />}</div><span className="result-label">{snapshot.correct ? 'Верно' : 'Не в этот раз'}</span><h2>{snapshot.points ? `+${snapshot.points} очков` : '0 очков'}</h2><p className="muted">Текущее место: <strong>{snapshot.rank || '—'}</strong></p>{snapshot.explanation && <div className="explanation">{snapshot.explanation}</div>}</div>;
+  if (state === 'LEADERBOARD' || state === 'FINISHED') return <div className="player-leaderboard"><div className="trophy-line"><Trophy size={27} /> {state === 'FINISHED' ? 'Игра завершена' : 'Рейтинг'}</div><h2>{state === 'FINISHED' ? 'Отличная игра!' : 'Топ игроков'}</h2><Leaderboard top={snapshot.top || snapshot.podium} self={snapshot.self} /></div>;
+  return <div className="player-question"><div className="player-question-meta"><span>Вопрос {snapshot.question_position}</span><span className={countdown !== null && countdown <= 5 ? 'timer urgent' : 'timer'}><Clock3 size={16} /> {countdown ?? '--'}</span></div><h2>{snapshot.current_question?.prompt}</h2><div className="player-options">{snapshot.current_question?.options.map((option) => <button key={option.id} className={selected.includes(option.id) ? 'player-option selected' : 'player-option'} onClick={() => choose(option.id)}><span>{String.fromCharCode(64 + option.position)}</span>{option.text}{selected.includes(option.id) && <Check size={18} />}</button>)}</div><button className="primary-button wide" disabled={!selected.length || submitted} onClick={submit}>{submitted ? <CheckCircle2 size={18} /> : <Send size={18} />} {submitted ? 'Ответ принят' : 'Ответить'}</button></div>;
+}
+
+function Leaderboard({ top = [], self }) {
+  return <div className="leaderboard">{top.slice(0, 5).map((player) => <div className="leader-row" key={player.player_id}><span className="rank">{player.rank}</span><span className="leader-name">{player.nickname}</span><strong>{player.score}</strong></div>)}{self && <div className="self-row"><span>Вы</span><strong>#{self.rank} · {self.score}</strong></div>}</div>;
+}
+
+function ShieldIcon() { return <span className="shield-icon" aria-hidden="true">✓</span>; }
+
+export default App;

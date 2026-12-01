@@ -26,6 +26,8 @@ python -m ruff check backend
 - `POST /api/v1/sessions/join` — подключить игрока по PIN-коду.
 - `WS /api/v1/ws/sessions/{session_id}` — host/player WebSocket.
 
+Frontend MVP запускается отдельно на `http://127.0.0.1:5173` и обращается к этому API.
+
 На этом этапе `SessionStore` хранит данные в памяти процесса. Следующая backend-подзадача подключит SQLAlchemy/Alembic и Redis-адаптеры из архитектурного контракта; доменное ядро и WebSocket-события менять не следует.
 
 ## WebSocket authentication

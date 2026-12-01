@@ -42,3 +42,16 @@
 ## Статус
 
 Проект находится на этапе MVP: архитектура зафиксирована, первый backend-срез FastAPI и игровое ядро созданы. Хранилища PostgreSQL/Redis и frontend подключаются следующими задачами.
+
+## Локальный запуск
+
+Backend и frontend запускаются в двух терминалах:
+
+```bash
+py -3 -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+cd frontend
+npm install
+npm run dev
+```
+
+Откройте [http://127.0.0.1:5173](http://127.0.0.1:5173). API-документация доступна по адресу [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
