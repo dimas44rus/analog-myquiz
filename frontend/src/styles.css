@@ -51,6 +51,20 @@ button:disabled { cursor: not-allowed; opacity: .52; }
 
 .app-shell { min-height: 100vh; display: flex; flex-direction: column; }
 .topbar { height: 70px; padding: 0 5vw; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid #e1e4e9; background: rgba(255,255,255,.84); }
+.top-navigation { display: flex; align-items: center; gap: 4px; margin: 0 auto; }
+.top-navigation .library-tab { white-space: nowrap; }
+.home-main { flex: 1; display: grid; place-items: center; padding: 48px 20px; }
+.home-content { width: min(420px, 100%); display: grid; justify-items: center; text-align: center; }
+.home-content .brand-mark { width: 52px; height: 52px; margin-bottom: 24px; border-radius: 14px; }
+.home-content h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.12; }
+.home-content form { display: grid; gap: 12px; width: min(280px, 100%); text-align: left; }
+.home-content input { text-align: center; font-size: 22px; letter-spacing: .14em; }
+@media (max-width: 850px) {
+  .topbar { height: auto !important; min-height: 70px; flex-wrap: wrap; padding-top: 12px !important; padding-bottom: 10px !important; }
+  .top-navigation { order: 5; width: 100%; overflow-x: auto; justify-content: flex-start; }
+  .topbar .topbar-status { display: none; }
+  .topbar .ghost-button { font-size: 12px; }
+}
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .01em; font-size: 18px; }
 .brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff; background: #e65e43; }
 .topbar-status { margin-left: auto; display: flex; align-items: center; gap: 7px; color: #69727f; font-size: 13px; }

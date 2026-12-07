@@ -63,6 +63,7 @@ function App() {
   };
   const [mode, setMode] = useState('host');
   const [home, setHome] = useState(true);
+  const [tab, setTab] = useState('ready');
   const [joinPin, setJoinPin] = useState('');
   const [session, setSession] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -125,19 +126,21 @@ function App() {
     setNotice('');
   };
 
-  if (home) return <div className="landing-shell"><header className="landing-header"><button className="landing-brand" onClick={() => setHome(true)}>МайКвиз<span>✓</span></button><nav aria-label="Основная навигация"><button onClick={() => { setMode('host'); setHome(false); }}>Мои викторины</button><button onClick={() => { setMode('player'); setGuest(true); setHome(false); }}>Игрок</button></nav><button className="landing-account" onClick={() => { setMode(user ? 'player' : 'host'); setHome(false); }}>{user ? user.username : 'Войти'}</button></header><main className="landing-main"><div className="landing-shape landing-yellow" aria-hidden="true" /><div className="landing-shape landing-green" aria-hidden="true" /><div className="landing-center"><div className="landing-logo">МайКвиз<span>✓</span></div><h1>Введите код для участия в игре</h1><form onSubmit={(event) => { event.preventDefault(); setMode('player'); setGuest(true); setHome(false); }}><label className="visually-hidden" htmlFor="landing-pin">Код игры</label><input id="landing-pin" inputMode="numeric" autoComplete="off" maxLength="6" placeholder="Код игры" value={joinPin} onChange={(event) => setJoinPin(event.target.value.replace(/\D/g, ''))} /><button disabled={joinPin.length !== 6}>Подключиться</button></form></div><p className="landing-footer">Создавайте свои квизы и играйте вместе</p></main></div>;
+  const navigate = (nextTab) => { reset(); setTab(nextTab); setMode('host'); setHome(false); };
+  const navigation = <nav className="top-navigation" aria-label="Разделы викторин">{[['ready', 'Готовые игры'], ['mine', 'Мои игры'], ['history', 'История игр'], ['builder', 'Конструктор']].map(([key, label]) => <button key={key} className={!home && mode === 'host' && tab === key ? 'library-tab active' : 'library-tab'} onClick={() => navigate(key)}>{label}</button>)}</nav>;
 
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark"><Zap size={17} /></span><span>МайКвиз</span></div>
         <button className="ghost-button" onClick={() => { reset(); setHome(true); }}>На главную</button>
+        {navigation}
         <div className="topbar-status"><span className="status-dot" /> MVP online</div>
         {user && <button className="ghost-button" onClick={logout}>{user.username} · Выйти</button>}
         {session && <button className="ghost-button" onClick={reset} title="Выйти из текущей комнаты"><RotateCcw size={16} /> Новая комната</button>}
       </header>
 
-      <main className="main-grid">
+      {home ? <main className="home-main"><div className="home-content"><span className="brand-mark"><Zap size={24} /></span><h1>Введите код для участия в игре</h1><form onSubmit={(event) => { event.preventDefault(); setMode('player'); setGuest(true); setHome(false); }}><label htmlFor="landing-pin">Код игры</label><input id="landing-pin" inputMode="numeric" autoComplete="off" maxLength="6" placeholder="000000" value={joinPin} onChange={(event) => setJoinPin(event.target.value.replace(/\D/g, ''))} /><button className="primary-button" disabled={joinPin.length !== 6}>Подключиться</button></form></div></main> : <main className="main-grid">
         <section className="intro-panel">
           <div className="eyebrow">REAL-TIME QUIZ PLATFORM</div>
           <h1>Викторина, которая держит ритм.</h1>
@@ -155,9 +158,9 @@ function App() {
         <section className="workspace-panel">
           {error && <div className="alert error"><CircleAlert size={18} /> {error}</div>}
           {notice && !error && <div className="alert notice"><CheckCircle2 size={18} /> {notice}</div>}
-          {authLoading ? <p>Загрузка аккаунта...</p> : mode === 'host' ? (user ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <AuthForm onLogin={setUser} />) : (!user && !guest ? <><AuthForm onLogin={setUser} /><button className="secondary-button" onClick={() => setGuest(true)}>Продолжить как гость</button></> : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} user={user} initialPin={joinPin} onLogin={() => setGuest(false)} onCreate={() => { reset(); setMode('host'); }} />)}
+          {authLoading ? <p>Загрузка аккаунта...</p> : mode === 'host' ? (user ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} tab={tab} setTab={setTab} /> : <AuthForm onLogin={setUser} />) : (!user && !guest ? <><AuthForm onLogin={setUser} /><button className="secondary-button" onClick={() => setGuest(true)}>Продолжить как гость</button></> : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} user={user} initialPin={joinPin} onLogin={() => setGuest(false)} onCreate={() => navigate('builder')} />)}
         </section>
-      </main>
+      </main>}
       <footer className="footer"><span>Аналог МайКвиз</span><span>FastAPI + WebSocket</span></footer>
     </div>
   );
@@ -181,13 +184,12 @@ function AuthForm({ onLogin }) {
   return <div className="form-view"><h2>{register ? 'Создать аккаунт' : 'Вход в аккаунт'}</h2><p className="muted">Сохраняйте свои квизы и историю игр.</p>{error && <div className="inline-error" role="alert">{error}</div>}<form className="quiz-form" onSubmit={submit}><label>Логин<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={64} pattern="[a-zA-Z0-9_.-]+" required autoComplete="username" placeholder="Латинские буквы и цифры" /></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required autoComplete={register ? 'new-password' : 'current-password'} /></label><button className="primary-button" disabled={loading}>{loading ? 'Подождите...' : register ? 'Зарегистрироваться' : 'Войти'}</button><button type="button" className="secondary-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button></form></div>;
 }
 
-function HostView({ session, snapshot, setSession, connect, send }) {
-  if (!session) return <QuizLibrary setSession={setSession} connect={connect} />;
+function HostView({ session, snapshot, setSession, connect, send, tab, setTab }) {
+  if (!session) return <QuizLibrary setSession={setSession} connect={connect} tab={tab} setTab={setTab} />;
   return <HostGame session={session} snapshot={snapshot} send={send} />;
 }
 
-function QuizLibrary({ setSession, connect }) {
-  const [tab, setTab] = useState('ready');
+function QuizLibrary({ setSession, connect, tab, setTab }) {
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -209,6 +211,13 @@ function QuizLibrary({ setSession, connect }) {
   };
 
   useEffect(() => { loadQuizzes(); }, []);
+  useEffect(() => {
+    if (tab !== 'history') return;
+    fetch(`${API_URL}/api/auth/history`, { headers: authHeaders() }).then((response) => {
+      if (!response.ok) throw new Error('Не удалось загрузить историю');
+      return response.json();
+    }).then(setHistory).catch((err) => setError(err.message));
+  }, [tab]);
 
   const deleteQuiz = async () => {
     if (!pendingDelete) return;
@@ -241,7 +250,6 @@ function QuizLibrary({ setSession, connect }) {
   return <div className="library-view">
     <div className="section-kicker"><span className="kicker-icon"><MonitorPlay size={18} /></span><span>Режим ведущего</span></div>
     <div className="library-heading"><div><h2>Выберите игру</h2><p className="muted">Запустите готовый квиз или соберите свой набор вопросов.</p></div><BookOpen size={32} className="library-heading-icon" /></div>
-    <div className="library-tabs" role="tablist" aria-label="Библиотека ведущего"><button className={tab === 'ready' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('ready')}>Готовые игры</button><button className={tab === 'mine' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('mine')}>Мои игры</button><button className={tab === 'history' ? 'library-tab active' : 'library-tab'} onClick={async () => { setTab('history'); try { const response = await fetch(`${API_URL}/api/auth/history`, { headers: authHeaders() }); if (!response.ok) throw new Error('Не удалось загрузить историю'); setHistory(await response.json()); } catch (err) { setError(err.message); } }}>История игр</button><button className={tab === 'builder' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('builder')}><Plus size={16} /> Конструктор</button></div>
     {error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}
     {tab === 'builder' ? <QuizBuilder onSaved={async () => { await loadQuizzes(); setTab('mine'); }} /> : tab === 'history' ? <div className="leaderboard">{history.length ? history.map((game) => <div className="leader-row" key={game.id}><span>{game.quiz_title}<br /><small>{new Date(game.played_at).toLocaleString('ru-RU')}</small></span><span>{game.players_count} игроков</span><span>{game.winner_name || '—'}</span></div>) : <p className="muted">Завершённых игр пока нет.</p>}</div> : <div className="quiz-library">{loading ? <div className="loading-state"><LoaderCircle className="spin" size={20} /> Загружаем квизы...</div> : quizzes.filter((quiz) => tab === 'ready' ? quiz.is_system : !quiz.is_system).map((quiz) => <QuizCard key={quiz.id} quiz={quiz} removing={removingId === quiz.id} onLaunch={launch} onDelete={() => setPendingDelete(quiz)} />)}</div>}
     {pendingDelete && <div className="delete-dialog-backdrop" role="presentation"><div className="delete-dialog" role="dialog" aria-modal="true"><strong>Удалить квиз?</strong><p>«{pendingDelete.title}» и все его вопросы будут удалены.</p><div><button className="secondary-button" onClick={() => setPendingDelete(null)}>Отмена</button><button className="danger-button" onClick={deleteQuiz}><Trash2 size={16} /> Удалить</button></div></div></div>}
