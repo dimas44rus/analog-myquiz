@@ -62,6 +62,8 @@ function App() {
     }
   };
   const [mode, setMode] = useState('host');
+  const [home, setHome] = useState(true);
+  const [joinPin, setJoinPin] = useState('');
   const [session, setSession] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState('');
@@ -123,10 +125,13 @@ function App() {
     setNotice('');
   };
 
+  if (home) return <div className="landing-shell"><header className="landing-header"><button className="landing-brand" onClick={() => setHome(true)}>МайКвиз<span>✓</span></button><nav aria-label="Основная навигация"><button onClick={() => { setMode('host'); setHome(false); }}>Мои викторины</button><button onClick={() => { setMode('player'); setGuest(true); setHome(false); }}>Игрок</button></nav><button className="landing-account" onClick={() => { setMode(user ? 'player' : 'host'); setHome(false); }}>{user ? user.username : 'Войти'}</button></header><main className="landing-main"><div className="landing-shape landing-yellow" aria-hidden="true" /><div className="landing-shape landing-green" aria-hidden="true" /><div className="landing-center"><div className="landing-logo">МайКвиз<span>✓</span></div><h1>Введите код для участия в игре</h1><form onSubmit={(event) => { event.preventDefault(); setMode('player'); setGuest(true); setHome(false); }}><label className="visually-hidden" htmlFor="landing-pin">Код игры</label><input id="landing-pin" inputMode="numeric" autoComplete="off" maxLength="6" placeholder="Код игры" value={joinPin} onChange={(event) => setJoinPin(event.target.value.replace(/\D/g, ''))} /><button disabled={joinPin.length !== 6}>Подключиться</button></form></div><p className="landing-footer">Создавайте свои квизы и играйте вместе</p></main></div>;
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark"><Zap size={17} /></span><span>МайКвиз</span></div>
+        <button className="ghost-button" onClick={() => { reset(); setHome(true); }}>На главную</button>
         <div className="topbar-status"><span className="status-dot" /> MVP online</div>
         {user && <button className="ghost-button" onClick={logout}>{user.username} · Выйти</button>}
         {session && <button className="ghost-button" onClick={reset} title="Выйти из текущей комнаты"><RotateCcw size={16} /> Новая комната</button>}
@@ -150,7 +155,7 @@ function App() {
         <section className="workspace-panel">
           {error && <div className="alert error"><CircleAlert size={18} /> {error}</div>}
           {notice && !error && <div className="alert notice"><CheckCircle2 size={18} /> {notice}</div>}
-          {authLoading ? <p>Загрузка аккаунта...</p> : mode === 'host' ? (user ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <AuthForm onLogin={setUser} />) : (!user && !guest ? <><AuthForm onLogin={setUser} /><button className="secondary-button" onClick={() => setGuest(true)}>Продолжить как гость</button></> : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} user={user} onLogin={() => setGuest(false)} onCreate={() => { reset(); setMode('host'); }} />)}
+          {authLoading ? <p>Загрузка аккаунта...</p> : mode === 'host' ? (user ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <AuthForm onLogin={setUser} />) : (!user && !guest ? <><AuthForm onLogin={setUser} /><button className="secondary-button" onClick={() => setGuest(true)}>Продолжить как гость</button></> : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} user={user} initialPin={joinPin} onLogin={() => setGuest(false)} onCreate={() => { reset(); setMode('host'); }} />)}
         </section>
       </main>
       <footer className="footer"><span>Аналог МайКвиз</span><span>FastAPI + WebSocket</span></footer>
@@ -308,7 +313,7 @@ function HostGame({ session, snapshot, send }) {
   </div>;
 }
 
-function PlayerView({ session, snapshot, setSession, connect, user, onLogin, onCreate }) {
+function PlayerView({ session, snapshot, setSession, connect, user, initialPin, onLogin, onCreate }) {
   const [history, setHistory] = useState(null);
   const [historyError, setHistoryError] = useState('');
   const showHistory = async () => {
@@ -318,12 +323,12 @@ function PlayerView({ session, snapshot, setSession, connect, user, onLogin, onC
       setHistory(await response.json()); setHistoryError('');
     } catch (err) { setHistoryError(err.message); }
   };
-  if (!session) return <><JoinRoom setSession={setSession} connect={connect} user={user} />{user ? <div className="builder-actions"><button className="secondary-button" onClick={showHistory}>История игр</button><button className="secondary-button" onClick={onCreate}>Создать квиз</button></div> : <button className="secondary-button" onClick={onLogin}>Войти в аккаунт</button>}{historyError && <p className="inline-error" role="alert">{historyError}</p>}{history && <div className="leaderboard"><h3>История игр</h3>{history.length ? history.map((game) => <div className="leader-row" key={game.session_id + game.nickname}><span>{game.quiz_title}<br /><small>{new Date(game.played_at).toLocaleString('ru-RU')} · {game.nickname}</small></span><span>Место: {game.rank}</span><strong>{game.score} очков</strong></div>) : <p className="muted">Завершённых игр пока нет.</p>}</div>}</>;
+  if (!session) return <><JoinRoom setSession={setSession} connect={connect} user={user} initialPin={initialPin} />{user ? <div className="builder-actions"><button className="secondary-button" onClick={showHistory}>История игр</button><button className="secondary-button" onClick={onCreate}>Создать квиз</button></div> : <button className="secondary-button" onClick={onLogin}>Войти в аккаунт</button>}{historyError && <p className="inline-error" role="alert">{historyError}</p>}{history && <div className="leaderboard"><h3>История игр</h3>{history.length ? history.map((game) => <div className="leader-row" key={game.session_id + game.nickname}><span>{game.quiz_title}<br /><small>{new Date(game.played_at).toLocaleString('ru-RU')} · {game.nickname}</small></span><span>Место: {game.rank}</span><strong>{game.score} очков</strong></div>) : <p className="muted">Завершённых игр пока нет.</p>}</div>}</>;
   return <PlayerGame session={session} snapshot={snapshot} />;
 }
 
-function JoinRoom({ setSession, connect, user }) {
-  const [pin, setPin] = useState('');
+function JoinRoom({ setSession, connect, user, initialPin }) {
+  const [pin, setPin] = useState(initialPin || '');
   const [nickname, setNickname] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
