@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.db import database
 from app.db.models import Quiz
+from app.api.auth import current_user
 
 router = APIRouter(prefix="/quizzes", tags=["quizzes"])
 
@@ -16,7 +17,7 @@ class QuizQuestionInput(BaseModel):
     options: list[str] = Field(min_length=4, max_length=4)
     correct_option_index: int = Field(ge=0, le=3)
     explanation: str = Field(default="", max_length=2000)
-    time_limit: int = Field(default=30, ge=5, le=300)
+    time_limit: int = Field(default=30, ge=10, le=60)
 
 
 class CreateQuizRequest(BaseModel):
@@ -46,26 +47,28 @@ def _summary(quiz: Quiz) -> QuizSummary:
 
 
 @router.get("", response_model=list[QuizSummary])
-def list_quizzes() -> list[QuizSummary]:
-    return [_summary(quiz) for quiz in database.list_quizzes()]
+def list_quizzes(user: dict = Depends(current_user)) -> list[QuizSummary]:
+    return [_summary(quiz) for quiz in database.list_quizzes(user["id"])]
 
 
 @router.post("", response_model=QuizSummary, status_code=status.HTTP_201_CREATED)
-def create_quiz(request: CreateQuizRequest) -> QuizSummary:
-    quiz = database.create_quiz(request.title, request.description, request.cover_emoji, request.cover_color, request.category, [question.model_dump() for question in request.questions])
+def create_quiz(request: CreateQuizRequest, user: dict = Depends(current_user)) -> QuizSummary:
+    quiz = database.create_quiz(request.title, request.description, request.cover_emoji, request.cover_color, request.category, [question.model_dump() for question in request.questions], user["id"])
     return _summary(quiz)
 
 
 @router.delete("/{quiz_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_quiz(quiz_id: str) -> None:
+def delete_quiz(quiz_id: str, user: dict = Depends(current_user)) -> None:
     if database.get_quiz(quiz_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Квиз не найден")
-    if not database.delete_quiz(quiz_id):
+    if not database.delete_quiz(quiz_id, user["id"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Системные квизы нельзя удалить")
 
 
 @router.get("/{quiz_id}", response_model=QuizSummary)
-def get_quiz(quiz_id: str) -> QuizSummary:
+def get_quiz(quiz_id: str, user: dict = Depends(current_user)) -> QuizSummary:
+    if not database.can_access_quiz(quiz_id, user["id"]):
+        raise HTTPException(status_code=404, detail="Квиз не найден")
     quiz = database.get_quiz(quiz_id)
     if quiz is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Квиз не найден")

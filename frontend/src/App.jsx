@@ -26,6 +26,7 @@ import {
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 const WS_URL = API_URL.replace(/^http/, 'ws');
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('quiz_token') || ''}` });
 
 function useCountdown(deadline) {
   const [remaining, setRemaining] = useState(null);
@@ -45,6 +46,20 @@ function useCountdown(deadline) {
 }
 
 function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(Boolean(localStorage.getItem('quiz_token')));
+  useEffect(() => {
+    if (!localStorage.getItem('quiz_token')) return;
+    fetch(`${API_URL}/api/auth/me`, { headers: authHeaders() }).then((response) => {
+      if (!response.ok) throw new Error('Сессия истекла');
+      return response.json();
+    }).then(setUser).catch(() => localStorage.removeItem('quiz_token')).finally(() => setAuthLoading(false));
+  }, []);
+  const logout = async () => {
+    try { await fetch(`${API_URL}/api/auth/logout`, { method: 'POST', headers: authHeaders() }); } finally {
+      localStorage.removeItem('quiz_token'); setUser(null); reset();
+    }
+  };
   const [mode, setMode] = useState('host');
   const [session, setSession] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -112,6 +127,7 @@ function App() {
       <header className="topbar">
         <div className="brand"><span className="brand-mark"><Zap size={17} /></span><span>МайКвиз</span></div>
         <div className="topbar-status"><span className="status-dot" /> MVP online</div>
+        {user && <button className="ghost-button" onClick={logout}>{user.username} · Выйти</button>}
         {session && <button className="ghost-button" onClick={reset} title="Выйти из текущей комнаты"><RotateCcw size={16} /> Новая комната</button>}
       </header>
 
@@ -133,12 +149,30 @@ function App() {
         <section className="workspace-panel">
           {error && <div className="alert error"><CircleAlert size={18} /> {error}</div>}
           {notice && !error && <div className="alert notice"><CheckCircle2 size={18} /> {notice}</div>}
-          {mode === 'host' ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} />}
+          {mode === 'host' ? (authLoading ? <p>Загрузка аккаунта...</p> : user ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <AuthForm onLogin={setUser} />) : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} />}
         </section>
       </main>
       <footer className="footer"><span>Аналог МайКвиз</span><span>FastAPI + WebSocket</span></footer>
     </div>
   );
+}
+
+function AuthForm({ onLogin }) {
+  const [register, setRegister] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const submit = async (event) => {
+    event.preventDefault(); setError(''); setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/auth/${register ? 'register' : 'login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Проверьте логин и пароль');
+      localStorage.setItem('quiz_token', data.token); onLogin(data.user);
+    } catch (err) { setError(err.message); } finally { setLoading(false); }
+  };
+  return <div className="form-view"><h2>{register ? 'Создать аккаунт' : 'Вход для ведущего'}</h2><p className="muted">Сохраняйте свои квизы и историю проведённых игр.</p>{error && <div className="inline-error" role="alert">{error}</div>}<form className="quiz-form" onSubmit={submit}><label>Логин<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={64} pattern="[a-zA-Z0-9_.-]+" required autoComplete="username" placeholder="Латинские буквы и цифры" /></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required autoComplete={register ? 'new-password' : 'current-password'} /></label><button className="primary-button" disabled={loading}>{loading ? 'Подождите...' : register ? 'Зарегистрироваться' : 'Войти'}</button><button type="button" className="secondary-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button></form></div>;
 }
 
 function HostView({ session, snapshot, setSession, connect, send }) {
@@ -153,11 +187,12 @@ function QuizLibrary({ setSession, connect }) {
   const [error, setError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [removingId, setRemovingId] = useState(null);
+  const [history, setHistory] = useState([]);
 
   const loadQuizzes = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_URL}/api/quizzes`);
+      const response = await fetch(`${API_URL}/api/quizzes`, { headers: authHeaders() });
       if (!response.ok) throw new Error('Не удалось загрузить библиотеку квизов');
       setQuizzes(await response.json());
     } catch (loadError) {
@@ -174,7 +209,7 @@ function QuizLibrary({ setSession, connect }) {
     const quizId = pendingDelete.id;
     setRemovingId(quizId);
     try {
-      const response = await fetch(`${API_URL}/api/quizzes/${quizId}`, { method: 'DELETE' });
+      const response = await fetch(`${API_URL}/api/quizzes/${quizId}`, { method: 'DELETE', headers: authHeaders() });
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || 'Не удалось удалить квиз');
       window.setTimeout(() => { setQuizzes((current) => current.filter((quiz) => quiz.id !== quizId)); setRemovingId(null); setPendingDelete(null); }, 360);
     } catch (deleteError) {
@@ -187,7 +222,7 @@ function QuizLibrary({ setSession, connect }) {
   const launch = async (quizId) => {
     setError('');
     try {
-      const response = await fetch(`${API_URL}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiz_id: quizId }) });
+      const response = await fetch(`${API_URL}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ quiz_id: quizId }) });
       const data = await response.json();
       if (!response.ok) { setError(data.detail || 'Не удалось запустить комнату'); return; }
       setSession({ ...data, role: 'HOST' });
@@ -200,9 +235,9 @@ function QuizLibrary({ setSession, connect }) {
   return <div className="library-view">
     <div className="section-kicker"><span className="kicker-icon"><MonitorPlay size={18} /></span><span>Режим ведущего</span></div>
     <div className="library-heading"><div><h2>Выберите игру</h2><p className="muted">Запустите готовый квиз или соберите свой набор вопросов.</p></div><BookOpen size={32} className="library-heading-icon" /></div>
-    <div className="library-tabs" role="tablist" aria-label="Библиотека ведущего"><button className={tab === 'ready' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('ready')}><BookOpen size={16} /> Готовые игры</button><button className={tab === 'builder' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('builder')}><Plus size={16} /> Конструктор</button></div>
+    <div className="library-tabs" role="tablist" aria-label="Библиотека ведущего"><button className={tab === 'ready' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('ready')}>Готовые игры</button><button className={tab === 'mine' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('mine')}>Мои игры</button><button className={tab === 'history' ? 'library-tab active' : 'library-tab'} onClick={async () => { setTab('history'); try { const response = await fetch(`${API_URL}/api/auth/history`, { headers: authHeaders() }); if (!response.ok) throw new Error('Не удалось загрузить историю'); setHistory(await response.json()); } catch (err) { setError(err.message); } }}>История игр</button><button className={tab === 'builder' ? 'library-tab active' : 'library-tab'} onClick={() => setTab('builder')}><Plus size={16} /> Конструктор</button></div>
     {error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}
-    {tab === 'builder' ? <QuizBuilder onSaved={async () => { await loadQuizzes(); setTab('ready'); }} /> : <div className="quiz-library">{loading ? <div className="loading-state"><LoaderCircle className="spin" size={20} /> Загружаем квизы...</div> : quizzes.map((quiz) => <QuizCard key={quiz.id} quiz={quiz} removing={removingId === quiz.id} onLaunch={launch} onDelete={() => setPendingDelete(quiz)} />)}</div>}
+    {tab === 'builder' ? <QuizBuilder onSaved={async () => { await loadQuizzes(); setTab('mine'); }} /> : tab === 'history' ? <div className="leaderboard">{history.length ? history.map((game) => <div className="leader-row" key={game.id}><span>{game.quiz_title}<br /><small>{new Date(game.played_at).toLocaleString('ru-RU')}</small></span><span>{game.players_count} игроков</span><span>{game.winner_name || '—'}</span></div>) : <p className="muted">Завершённых игр пока нет.</p>}</div> : <div className="quiz-library">{loading ? <div className="loading-state"><LoaderCircle className="spin" size={20} /> Загружаем квизы...</div> : quizzes.filter((quiz) => tab === 'ready' ? quiz.is_system : !quiz.is_system).map((quiz) => <QuizCard key={quiz.id} quiz={quiz} removing={removingId === quiz.id} onLaunch={launch} onDelete={() => setPendingDelete(quiz)} />)}</div>}
     {pendingDelete && <div className="delete-dialog-backdrop" role="presentation"><div className="delete-dialog" role="dialog" aria-modal="true"><strong>Удалить квиз?</strong><p>«{pendingDelete.title}» и все его вопросы будут удалены.</p><div><button className="secondary-button" onClick={() => setPendingDelete(null)}>Отмена</button><button className="danger-button" onClick={deleteQuiz}><Trash2 size={16} /> Удалить</button></div></div></div>}
   </div>;
 }
@@ -233,11 +268,15 @@ function QuizBuilder({ onSaved }) {
       setError('Заполните название, текст вопроса и все 4 варианта ответа.');
       return;
     }
+    if (questions.some((question) => !Number.isInteger(question.time_limit) || question.time_limit < 10 || question.time_limit > 60)) {
+      setError('Время на каждый вопрос должно составлять от 10 до 60 секунд.');
+      return;
+    }
     setSaving(true);
     setSaved(false);
     setError('');
     try {
-      const response = await fetch(`${API_URL}/api/quizzes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, description, category, questions }) });
+      const response = await fetch(`${API_URL}/api/quizzes`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ title, description, category, questions }) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.detail || 'Не удалось сохранить квиз');
@@ -252,7 +291,7 @@ function QuizBuilder({ onSaved }) {
     }
   };
 
-  return <form noValidate className="builder-form" onSubmit={save}><div className="builder-head"><div><h3>Новый квиз</h3><p className="muted">Добавьте вопросы, ответы и пояснения для игроков.</p></div><span className="question-total">{questions.length} {questions.length === 1 ? 'вопрос' : 'вопроса'}</span></div>{error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}<div className="builder-meta"><label>Название<input value={title} placeholder="Например, Квиз для команды" onChange={(event) => setTitle(event.target.value)} /></label><label>Категория<input value={category} onChange={(event) => setCategory(event.target.value)} /></label><label className="full-field">Описание<textarea value={description} placeholder="О чём этот квиз?" onChange={(event) => setDescription(event.target.value)} /></label></div>{questions.map((question, questionIndex) => <div className="builder-question" key={questionIndex}><div className="builder-question-top"><strong>Вопрос {questionIndex + 1}</strong>{questions.length > 1 && <button type="button" className="icon-button" onClick={() => setQuestions((current) => current.filter((_, index) => index !== questionIndex))} title="Удалить вопрос"><Trash2 size={16} /></button>}</div><input className={attempted && !question.text.trim() ? 'field-invalid' : ''} aria-invalid={attempted && !question.text.trim()} value={question.text} placeholder="Текст вопроса" onChange={(event) => updateQuestion(questionIndex, 'text', event.target.value)} /><div className="builder-options">{question.options.map((option, optionIndex) => <div className="builder-option" key={optionIndex}><button type="button" className={question.correct_option_index === optionIndex ? 'correct-toggle selected' : 'correct-toggle'} onClick={() => updateQuestion(questionIndex, 'correct_option_index', optionIndex)} title="Отметить правильным">{question.correct_option_index === optionIndex ? <Check size={15} /> : String.fromCharCode(65 + optionIndex)}</button><input className={attempted && !option.trim() ? 'field-invalid' : ''} aria-invalid={attempted && !option.trim()} value={option} placeholder={`Вариант ${optionIndex + 1}`} onChange={(event) => updateOption(questionIndex, optionIndex, event.target.value)} /></div>)}</div><div className="builder-bottom"><input value={question.explanation} placeholder="Пояснение после ответа" onChange={(event) => updateQuestion(questionIndex, 'explanation', event.target.value)} /><label className="time-field">Секунд<input type="number" min="5" max="300" value={question.time_limit} onChange={(event) => updateQuestion(questionIndex, 'time_limit', Number(event.target.value))} /></label></div></div>)}<div className="builder-actions"><button type="button" className="secondary-button" onClick={() => setQuestions((current) => [...current, emptyQuestion()])}><Plus size={17} /> Добавить вопрос</button><button className={saving ? 'primary-button saving' : saved ? 'primary-button saved' : 'primary-button'} disabled={saving}>{saving ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />} {saving ? 'Сохраняем...' : saved ? 'Сохранено' : 'Сохранить квиз'}</button></div></form>;
+  return <form noValidate className="builder-form" onSubmit={save}><div className="builder-head"><div><h3>Новый квиз</h3><p className="muted">Добавьте вопросы, ответы и пояснения для игроков.</p></div><span className="question-total">{questions.length} {questions.length === 1 ? 'вопрос' : 'вопроса'}</span></div>{error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}<div className="builder-meta"><label>Название<input value={title} placeholder="Например, Квиз для команды" onChange={(event) => setTitle(event.target.value)} /></label><label>Категория<input value={category} onChange={(event) => setCategory(event.target.value)} /></label><label className="full-field">Описание<textarea value={description} placeholder="О чём этот квиз?" onChange={(event) => setDescription(event.target.value)} /></label></div>{questions.map((question, questionIndex) => <div className="builder-question" key={questionIndex}><div className="builder-question-top"><strong>Вопрос {questionIndex + 1}</strong>{questions.length > 1 && <button type="button" className="icon-button" onClick={() => setQuestions((current) => current.filter((_, index) => index !== questionIndex))} title="Удалить вопрос"><Trash2 size={16} /></button>}</div><input className={attempted && !question.text.trim() ? 'field-invalid' : ''} aria-invalid={attempted && !question.text.trim()} value={question.text} placeholder="Текст вопроса" onChange={(event) => updateQuestion(questionIndex, 'text', event.target.value)} /><div className="builder-options">{question.options.map((option, optionIndex) => <div className="builder-option" key={optionIndex}><button type="button" className={question.correct_option_index === optionIndex ? 'correct-toggle selected' : 'correct-toggle'} onClick={() => updateQuestion(questionIndex, 'correct_option_index', optionIndex)} title="Отметить правильным">{question.correct_option_index === optionIndex ? <Check size={15} /> : String.fromCharCode(65 + optionIndex)}</button><input className={attempted && !option.trim() ? 'field-invalid' : ''} aria-invalid={attempted && !option.trim()} value={option} placeholder={`Вариант ${optionIndex + 1}`} onChange={(event) => updateOption(questionIndex, optionIndex, event.target.value)} /></div>)}</div><div className="builder-bottom"><input value={question.explanation} placeholder="Пояснение после ответа" onChange={(event) => updateQuestion(questionIndex, 'explanation', event.target.value)} /><label className="time-field">Секунд<input type="number" min="10" max="60" value={question.time_limit} onChange={(event) => updateQuestion(questionIndex, 'time_limit', Number(event.target.value))} /></label></div></div>)}<div className="builder-actions"><button type="button" className="secondary-button" onClick={() => setQuestions((current) => [...current, emptyQuestion()])}><Plus size={17} /> Добавить вопрос</button><button className={saving ? 'primary-button saving' : saved ? 'primary-button saved' : 'primary-button'} disabled={saving}>{saving ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />} {saving ? 'Сохраняем...' : saved ? 'Сохранено' : 'Сохранить квиз'}</button></div></form>;
 }
 
 function HostGame({ session, snapshot, send }) {

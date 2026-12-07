@@ -9,6 +9,7 @@ from app.api.v1.sessions import router as sessions_router
 from app.api.v1.websocket import router as websocket_router
 from app.api.quizzes import router as quizzes_router
 from app.api.rooms import router as rooms_router
+from app.api.auth import router as auth_router
 from app.db.database import init_database
 from app.db import database
 from app.state import manager, store
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
     application.include_router(websocket_router, prefix="/api/v1")
     application.include_router(quizzes_router, prefix="/api")
     application.include_router(rooms_router, prefix="/api")
+    application.include_router(auth_router, prefix="/api")
     return application
 
 
