@@ -1,8 +1,7 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-
 from app.game.domain import (
     AnswerOption,
     DomainError,
@@ -34,8 +33,12 @@ def make_quiz(*, intro_enabled: bool = False) -> Quiz:
 
 def test_speed_scoring_is_bounded_and_decreases_with_time() -> None:
     fast = calculate_points(is_correct=True, base_score=1000, response_ms=0, time_limit_seconds=30)
-    slow = calculate_points(is_correct=True, base_score=1000, response_ms=30_000, time_limit_seconds=30)
-    late = calculate_points(is_correct=True, base_score=1000, response_ms=60_000, time_limit_seconds=30)
+    slow = calculate_points(
+        is_correct=True, base_score=1000, response_ms=30_000, time_limit_seconds=30
+    )
+    late = calculate_points(
+        is_correct=True, base_score=1000, response_ms=60_000, time_limit_seconds=30
+    )
 
     assert fast == 1000
     assert slow == 500
@@ -43,7 +46,7 @@ def test_speed_scoring_is_bounded_and_decreases_with_time() -> None:
 
 
 def test_session_transitions_and_hides_correct_answer_until_reveal() -> None:
-    started = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    started = datetime(2026, 12, 1, tzinfo=UTC)
     session = GameSession(quiz=make_quiz(), pin_code="123456")
     player = session.add_player("Alice", "reconnect", now=started)
 
@@ -65,7 +68,7 @@ def test_session_transitions_and_hides_correct_answer_until_reveal() -> None:
 
 
 def test_duplicate_command_does_not_add_score_twice() -> None:
-    started = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    started = datetime(2026, 12, 1, tzinfo=UTC)
     session = GameSession(quiz=make_quiz(), pin_code="123456")
     player = session.add_player("Alice", "reconnect", now=started)
     session.start(expected_state_version=0, now=started)

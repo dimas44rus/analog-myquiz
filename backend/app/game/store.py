@@ -4,10 +4,9 @@ import asyncio
 import secrets
 from collections.abc import Callable
 from typing import TypeVar
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from app.game.domain import DomainError, GameEvent, GameSession, Player, Quiz, utc_now
-
 
 T = TypeVar("T")
 SessionCallback = Callable[[GameSession], T]
@@ -51,7 +50,9 @@ class SessionStore:
             return callback(session)
 
     async def snapshot(self, session_id: UUID, *, role: str, player_id: UUID | None) -> dict:
-        return await self.mutate(session_id, lambda session: session.snapshot(role=role, player_id=player_id))
+        return await self.mutate(
+            session_id, lambda session: session.snapshot(role=role, player_id=player_id)
+        )
 
     async def expire_all(self) -> list[tuple[GameSession, list[GameEvent]]]:
         expired: list[tuple[GameSession, list[GameEvent]]] = []

@@ -1,18 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from math import floor
-from typing import Any, Callable, Iterable
+from typing import Any
 from uuid import UUID, uuid4
-
 
 Clock = Callable[[], datetime]
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class GameState(StrEnum):
@@ -67,7 +67,10 @@ class Question:
             raise ValueError("Question options must use positions 1 through 4")
         if not any(option.is_correct for option in self.options):
             raise ValueError("Question must have at least one correct option")
-        if not self.allow_multiple_answers and sum(option.is_correct for option in self.options) != 1:
+        if (
+            not self.allow_multiple_answers
+            and sum(option.is_correct for option in self.options) != 1
+        ):
             raise ValueError("Single-answer questions must have exactly one correct option")
         if self.allow_multiple_answers and sum(option.is_correct for option in self.options) < 2:
             raise ValueError("Multiple-answer questions must have at least two correct options")
@@ -94,7 +97,9 @@ class Quiz:
     def __post_init__(self) -> None:
         if not self.questions:
             raise ValueError("Quiz must have at least one question")
-        if {question.position for question in self.questions} != set(range(1, len(self.questions) + 1)):
+        if {question.position for question in self.questions} != set(
+            range(1, len(self.questions) + 1)
+        ):
             raise ValueError("Quiz question positions must be continuous")
 
 
@@ -132,7 +137,9 @@ class GameEvent:
     target_player_id: UUID | None = None
 
 
-def calculate_points(*, is_correct: bool, base_score: int, response_ms: int, time_limit_seconds: int) -> int:
+def calculate_points(
+    *, is_correct: bool, base_score: int, response_ms: int, time_limit_seconds: int
+) -> int:
     if not is_correct:
         return 0
     time_limit_ms = time_limit_seconds * 1000
@@ -158,7 +165,9 @@ class GameSession:
     expected_player_ids: set[UUID] = field(default_factory=set)
     processed_commands: dict[str, tuple[GameEvent, ...]] = field(default_factory=dict)
 
-    def add_player(self, nickname: str, reconnect_token: str, *, now: datetime | None = None) -> Player:
+    def add_player(
+        self, nickname: str, reconnect_token: str, *, now: datetime | None = None
+    ) -> Player:
         self._expire(now or utc_now())
         if self.state is not GameState.LOBBY:
             raise DomainError("INVALID_STATE", "Нельзя подключить игрока после старта игры")
@@ -207,32 +216,46 @@ class GameSession:
             raise DomainError("INVALID_STATE", "Игра уже запущена")
         self.current_question_index = 0
         self.expected_player_ids = {
-            player.id for player in self.players.values() if player.status is not PlayerStatus.KICKED
+            player.id
+            for player in self.players.values()
+            if player.status is not PlayerStatus.KICKED
         }
         if self.quiz.intro_enabled and self.quiz.intro_duration_seconds > 0:
-            return events + self._enter_state(GameState.QUESTION_INTRO, current, self.quiz.intro_duration_seconds)
+            return events + self._enter_state(
+                GameState.QUESTION_INTRO, current, self.quiz.intro_duration_seconds
+            )
         return events + self._enter_active(current)
 
-    def advance(self, *, expected_state_version: int, now: datetime | None = None) -> list[GameEvent]:
+    def advance(
+        self, *, expected_state_version: int, now: datetime | None = None
+    ) -> list[GameEvent]:
         current = now or utc_now()
         events = self._expire(current)
         self._expect_version(expected_state_version)
         if self.state is GameState.ANSWER_REVEAL:
-            return events + self._enter_state(GameState.LEADERBOARD, current, self.quiz.leaderboard_duration_seconds) + [
-                self._event("leaderboard.updated", self._leaderboard_payload())
-            ]
+            return (
+                events
+                + self._enter_state(
+                    GameState.LEADERBOARD, current, self.quiz.leaderboard_duration_seconds
+                )
+                + [self._event("leaderboard.updated", self._leaderboard_payload())]
+            )
         if self.state is GameState.LEADERBOARD:
             assert self.current_question_index is not None
             next_index = self.current_question_index + 1
             if next_index >= len(self.quiz.questions):
                 self.current_question_index = None
                 self.state_deadline_at = None
-                return events + self._enter_state(GameState.FINISHED, current, None) + [
-                    self._event("game.finished", self._finished_payload())
-                ]
+                return (
+                    events
+                    + self._enter_state(GameState.FINISHED, current, None)
+                    + [self._event("game.finished", self._finished_payload())]
+                )
             self.current_question_index = next_index
             if self.quiz.intro_enabled and self.quiz.intro_duration_seconds > 0:
-                return events + self._enter_state(GameState.QUESTION_INTRO, current, self.quiz.intro_duration_seconds)
+                return events + self._enter_state(
+                    GameState.QUESTION_INTRO, current, self.quiz.intro_duration_seconds
+                )
             return events + self._enter_active(current)
         raise DomainError("INVALID_STATE", "Кнопка «Далее» недоступна на этом экране")
 
@@ -266,7 +289,9 @@ class GameSession:
             raise DomainError("INVALID_OPTION", "Выбран неизвестный вариант ответа")
         if not question.allow_multiple_answers and len(selected) != 1:
             raise DomainError("INVALID_OPTION", "Нужно выбрать ровно один вариант")
-        response_ms = max(0, int((current - (self.state_started_at or current)).total_seconds() * 1000))
+        response_ms = max(
+            0, int((current - (self.state_started_at or current)).total_seconds() * 1000)
+        )
         is_correct = selected == question.correct_option_ids
         points = calculate_points(
             is_correct=is_correct,
@@ -287,34 +312,38 @@ class GameSession:
         player.score += points
         player.answered_questions += 1
         player.correct_answers += int(is_correct)
-        events.extend([
-            self._event(
-                "player.answer.accepted",
-                {
-                    "question_id": str(question_id),
-                    "selected_option_ids": [str(value) for value in sorted(selected, key=str)],
-                    "accepted_at": current.isoformat(),
-                    "answer_status": "SUBMITTED",
-                },
-                target_role="PLAYER",
-                target_player_id=player_id,
-            ),
-            self._event(
-                "question.answer.progress",
-                {
-                    "question_id": str(question_id),
-                    "answered_count": self._answered_count(question_id),
-                    "eligible_player_count": len(self.expected_player_ids),
-                },
-                target_role="HOST",
-            ),
-        ])
+        events.extend(
+            [
+                self._event(
+                    "player.answer.accepted",
+                    {
+                        "question_id": str(question_id),
+                        "selected_option_ids": [str(value) for value in sorted(selected, key=str)],
+                        "accepted_at": current.isoformat(),
+                        "answer_status": "SUBMITTED",
+                    },
+                    target_role="PLAYER",
+                    target_player_id=player_id,
+                ),
+                self._event(
+                    "question.answer.progress",
+                    {
+                        "question_id": str(question_id),
+                        "answered_count": self._answered_count(question_id),
+                        "eligible_player_count": len(self.expected_player_ids),
+                    },
+                    target_role="HOST",
+                ),
+            ]
+        )
         if self._answered_count(question_id) >= len(self.expected_player_ids):
             events.extend(self._enter_reveal(current))
         self.processed_commands[command_id] = tuple(events)
         return events
 
-    def snapshot(self, *, role: str, player_id: UUID | None, now: datetime | None = None) -> dict[str, Any]:
+    def snapshot(
+        self, *, role: str, player_id: UUID | None, now: datetime | None = None
+    ) -> dict[str, Any]:
         current = now or utc_now()
         self._expire(current)
         payload: dict[str, Any] = {
@@ -324,22 +353,33 @@ class GameSession:
             "question_position": self.current_question.position if self.current_question else None,
             "question_count": len(self.quiz.questions),
             "deadline_at": self.state_deadline_at.isoformat() if self.state_deadline_at else None,
-            "players_count": len([p for p in self.players.values() if p.status is not PlayerStatus.KICKED]),
+            "players_count": len(
+                [p for p in self.players.values() if p.status is not PlayerStatus.KICKED]
+            ),
         }
         if role == "HOST":
             payload["players"] = [
-                {"player_id": str(player.id), "nickname": player.nickname, "status": player.status.value}
+                {
+                    "player_id": str(player.id),
+                    "nickname": player.nickname,
+                    "status": player.status.value,
+                }
                 for player in self.players.values()
                 if player.status is not PlayerStatus.KICKED
             ]
         if self.current_question:
             payload["current_question"] = self._question_payload(
                 self.current_question,
-                include_answers=role == "HOST" or self.state in {GameState.ANSWER_REVEAL, GameState.FINISHED},
+                include_answers=role == "HOST"
+                or self.state in {GameState.ANSWER_REVEAL, GameState.FINISHED},
             )
         if role == "PLAYER" and player_id is not None:
             player = self._player(player_id)
-            current_answer = self.answers.get((player.id, self.current_question.id)) if self.current_question else None
+            current_answer = (
+                self.answers.get((player.id, self.current_question.id))
+                if self.current_question
+                else None
+            )
             payload["self"] = {
                 "player_id": str(player.id),
                 "nickname": player.nickname,
@@ -352,22 +392,33 @@ class GameSession:
     def expire(self, *, now: datetime | None = None) -> list[GameEvent]:
         return self._expire(now or utc_now())
 
-    def project_event(self, event: GameEvent, *, role: str, player_id: UUID | None) -> dict[str, Any] | None:
+    def project_event(
+        self, event: GameEvent, *, role: str, player_id: UUID | None
+    ) -> dict[str, Any] | None:
         if event.target_role and event.target_role != role:
             return None
         if event.target_player_id and event.target_player_id != player_id:
             return None
         payload = event.payload
         if event.event == "answer.reveal.started" and role == "PLAYER":
-            result = next((item for item in payload["results"] if item["player_id"] == str(player_id)), None)
+            result = next(
+                (item for item in payload["results"] if item["player_id"] == str(player_id)), None
+            )
             return {**payload, "results": [result] if result else []}
         if event.event == "leaderboard.updated" and role == "PLAYER":
-            self_data = {"rank": self._rank(player_id), "score": self._player(player_id).score} if player_id else None
+            self_data = (
+                {"rank": self._rank(player_id), "score": self._player(player_id).score}
+                if player_id
+                else None
+            )
             return {"top": payload["top"], "self": self_data}
         if event.event == "game.finished" and role == "PLAYER":
             return {
                 "podium": payload["podium"],
-                "self": next((item for item in payload["ranking"] if item["player_id"] == str(player_id)), None),
+                "self": next(
+                    (item for item in payload["ranking"] if item["player_id"] == str(player_id)),
+                    None,
+                ),
             }
         return payload
 
@@ -387,7 +438,9 @@ class GameSession:
                 {
                     "question": self._question_payload(question, include_answers=False),
                     "started_at": now.isoformat(),
-                    "deadline_at": self.state_deadline_at.isoformat() if self.state_deadline_at else None,
+                    "deadline_at": self.state_deadline_at.isoformat()
+                    if self.state_deadline_at
+                    else None,
                 },
             )
         ]
@@ -396,23 +449,31 @@ class GameSession:
         question = self.current_question
         if question is None:
             raise DomainError("INTERNAL_ERROR", "Не найден текущий вопрос")
-        events = self._enter_state(GameState.ANSWER_REVEAL, now, self.quiz.answer_reveal_duration_seconds)
+        events = self._enter_state(
+            GameState.ANSWER_REVEAL, now, self.quiz.answer_reveal_duration_seconds
+        )
         events.append(self._event("answer.reveal.started", self._reveal_payload(question)))
         return events
 
-    def _enter_state(self, state: GameState, now: datetime, duration_seconds: int | None) -> list[GameEvent]:
+    def _enter_state(
+        self, state: GameState, now: datetime, duration_seconds: int | None
+    ) -> list[GameEvent]:
         previous_state = self.state
         self.state = state
         self.state_version += 1
         self.state_started_at = now
-        self.state_deadline_at = now + timedelta(seconds=duration_seconds) if duration_seconds else None
+        self.state_deadline_at = (
+            now + timedelta(seconds=duration_seconds) if duration_seconds else None
+        )
         return [
             self._event(
                 "game.state.changed",
                 {
                     "from": previous_state.value,
                     "to": state.value,
-                    "deadline_at": self.state_deadline_at.isoformat() if self.state_deadline_at else None,
+                    "deadline_at": self.state_deadline_at.isoformat()
+                    if self.state_deadline_at
+                    else None,
                 },
             )
         ]
@@ -426,7 +487,11 @@ class GameSession:
         elif self.state is GameState.QUESTION_ACTIVE:
             events.extend(self._enter_reveal(now))
         elif self.state is GameState.ANSWER_REVEAL:
-            events.extend(self._enter_state(GameState.LEADERBOARD, now, self.quiz.leaderboard_duration_seconds))
+            events.extend(
+                self._enter_state(
+                    GameState.LEADERBOARD, now, self.quiz.leaderboard_duration_seconds
+                )
+            )
             events.append(self._event("leaderboard.updated", self._leaderboard_payload()))
         return events
 
@@ -440,19 +505,28 @@ class GameSession:
         return self.players[player_id]
 
     def _answered_count(self, question_id: UUID) -> int:
-        return sum((player_id, question_id) in self.answers for player_id in self.expected_player_ids)
+        return sum(
+            (player_id, question_id) in self.answers for player_id in self.expected_player_ids
+        )
 
     def _rank(self, player_id: UUID | None) -> int | None:
         if player_id is None or player_id not in self.players:
             return None
         ordered = sorted(self.players.values(), key=lambda p: (-p.score, p.joined_at, str(p.id)))
-        return next(index for index, player in enumerate(ordered, start=1) if player.id == player_id)
+        return next(
+            index for index, player in enumerate(ordered, start=1) if player.id == player_id
+        )
 
     def _leaderboard_payload(self) -> dict[str, Any]:
         ordered = sorted(self.players.values(), key=lambda p: (-p.score, p.joined_at, str(p.id)))
         return {
             "top": [
-                {"rank": index, "player_id": str(player.id), "nickname": player.nickname, "score": player.score}
+                {
+                    "rank": index,
+                    "player_id": str(player.id),
+                    "nickname": player.nickname,
+                    "score": player.score,
+                }
                 for index, player in enumerate(ordered[:5], start=1)
             ]
         }
@@ -469,7 +543,11 @@ class GameSession:
             }
             for index, player in enumerate(ordered, start=1)
         ]
-        return {"podium": ranking[:3], "ranking": ranking, "export_url": f"/api/v1/sessions/{self.id}/results.csv"}
+        return {
+            "podium": ranking[:3],
+            "ranking": ranking,
+            "export_url": f"/api/v1/sessions/{self.id}/results.csv",
+        }
 
     def _reveal_payload(self, question: Question) -> dict[str, Any]:
         statistics = []
@@ -495,7 +573,9 @@ class GameSession:
         ]
         return {
             "question_id": str(question.id),
-            "correct_option_ids": [str(value) for value in sorted(question.correct_option_ids, key=str)],
+            "correct_option_ids": [
+                str(value) for value in sorted(question.correct_option_ids, key=str)
+            ],
             "explanation": question.explanation,
             "statistics": statistics,
             "results": results,
@@ -516,7 +596,9 @@ class GameSession:
             ],
         }
         if include_answers:
-            payload["correct_option_ids"] = [str(value) for value in sorted(question.correct_option_ids, key=str)]
+            payload["correct_option_ids"] = [
+                str(value) for value in sorted(question.correct_option_ids, key=str)
+            ]
             payload["explanation"] = question.explanation
         return payload
 

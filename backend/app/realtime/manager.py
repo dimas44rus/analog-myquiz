@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from fastapi import WebSocket
-
 from app.game.domain import GameEvent, GameSession
+from fastapi import WebSocket
 
 
 @dataclass(slots=True)
@@ -21,8 +20,12 @@ class ConnectionManager:
     def __init__(self) -> None:
         self._connections: dict[UUID, dict[UUID, Connection]] = {}
 
-    async def add(self, session_id: UUID, websocket: WebSocket, *, role: str, player_id: UUID | None) -> Connection:
-        connection = Connection(websocket=websocket, role=role, player_id=player_id, connection_id=uuid4())
+    async def add(
+        self, session_id: UUID, websocket: WebSocket, *, role: str, player_id: UUID | None
+    ) -> Connection:
+        connection = Connection(
+            websocket=websocket, role=role, player_id=player_id, connection_id=uuid4()
+        )
         self._connections.setdefault(session_id, {})[connection.connection_id] = connection
         return connection
 
@@ -47,7 +50,7 @@ class ConnectionManager:
                 "connection_id": str(connection.connection_id),
                 "sequence": event.sequence,
                 "state_version": event.state_version,
-                "server_time": datetime.now(timezone.utc).isoformat(),
+                "server_time": datetime.now(UTC).isoformat(),
                 "payload": payload,
             }
         )

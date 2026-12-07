@@ -2,13 +2,8 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials
-from starlette.concurrency import run_in_threadpool
-
 from app.api.auth import bearer, current_user
 from app.db import database
-
 from app.game.domain import AnswerOption, DomainError, Question, Quiz
 from app.game.schemas import (
     CreateSessionRequest,
@@ -16,8 +11,10 @@ from app.game.schemas import (
     JoinSessionRequest,
     JoinSessionResponse,
 )
-from app.state import store
-from app.state import manager
+from app.state import manager, store
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -28,7 +25,9 @@ def _http_error(error: DomainError) -> HTTPException:
         "NICKNAME_TAKEN": status.HTTP_409_CONFLICT,
         "INVALID_PAYLOAD": status.HTTP_422_UNPROCESSABLE_ENTITY,
     }.get(error.code, status.HTTP_400_BAD_REQUEST)
-    return HTTPException(status_code=status_code, detail={"code": error.code, "message": error.message})
+    return HTTPException(
+        status_code=status_code, detail={"code": error.code, "message": error.message}
+    )
 
 
 @router.post("", response_model=CreateSessionResponse, status_code=status.HTTP_201_CREATED)
@@ -40,7 +39,12 @@ async def create_session(request: CreateSessionRequest) -> CreateSessionResponse
                 position=index,
                 prompt=question.prompt,
                 options=tuple(
-                    AnswerOption(id=uuid4(), position=option_index, text=option.text, is_correct=option.is_correct)
+                    AnswerOption(
+                        id=uuid4(),
+                        position=option_index,
+                        text=option.text,
+                        is_correct=option.is_correct,
+                    )
                     for option_index, option in enumerate(question.options, start=1)
                 ),
                 explanation=question.explanation,
@@ -62,7 +66,9 @@ async def create_session(request: CreateSessionRequest) -> CreateSessionResponse
         )
         session = await store.create(quiz)
     except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
     return CreateSessionResponse(
         session_id=session.id,
         pin_code=session.pin_code,
@@ -72,14 +78,23 @@ async def create_session(request: CreateSessionRequest) -> CreateSessionResponse
 
 
 @router.post("/join", response_model=JoinSessionResponse)
-async def join_session(request: JoinSessionRequest, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> JoinSessionResponse:
+async def join_session(
+    request: JoinSessionRequest, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)
+) -> JoinSessionResponse:
     user = await run_in_threadpool(current_user, credentials) if credentials else None
     try:
         session, player = await store.join(request.pin_code, request.nickname)
     except DomainError as error:
         raise _http_error(error) from error
     if user:
-        await run_in_threadpool(database.record_participation, str(session.id), str(player.id), user["id"], session.quiz.title, player.nickname)
+        await run_in_threadpool(
+            database.record_participation,
+            str(session.id),
+            str(player.id),
+            user["id"],
+            session.quiz.title,
+            player.nickname,
+        )
     await manager.broadcast(session, [session.player_joined_event(player)])
     return JoinSessionResponse(
         session_id=session.id,

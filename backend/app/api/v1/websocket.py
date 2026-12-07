@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from starlette.concurrency import run_in_threadpool
-
-from app.game.domain import DomainError, GameEvent
 from app.db import database
+from app.game.domain import DomainError, GameEvent
 from app.realtime.manager import Connection
 from app.state import manager, store
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/ws", tags=["realtime"])
 
@@ -18,7 +17,13 @@ async def _record_if_finished(session) -> None:
     if session.state.value != "FINISHED":
         return
     ranking = session._finished_payload()["ranking"]
-    await run_in_threadpool(database.finish_game_session, str(session.id), len(session.players), ranking[0]["nickname"] if ranking else None, ranking)
+    await run_in_threadpool(
+        database.finish_game_session,
+        str(session.id),
+        len(session.players),
+        ranking[0]["nickname"] if ranking else None,
+        ranking,
+    )
 
 
 def _error_event(session_id: UUID, error: DomainError, command_id: str | None = None) -> GameEvent:
@@ -37,7 +42,9 @@ def _error_event(session_id: UUID, error: DomainError, command_id: str | None = 
 
 async def _send_snapshot(connection: Connection, session_id: UUID) -> None:
     session = await store.get(session_id)
-    snapshot = await store.snapshot(session_id, role=connection.role, player_id=connection.player_id)
+    snapshot = await store.snapshot(
+        session_id, role=connection.role, player_id=connection.player_id
+    )
     await connection.websocket.send_json(
         {
             "event": "session.snapshot",
@@ -46,7 +53,7 @@ async def _send_snapshot(connection: Connection, session_id: UUID) -> None:
             "connection_id": str(connection.connection_id),
             "sequence": session.event_sequence,
             "state_version": session.state_version,
-            "server_time": datetime.now(timezone.utc).isoformat(),
+            "server_time": datetime.now(UTC).isoformat(),
             "payload": snapshot,
         }
     )
@@ -83,7 +90,11 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
         connection = await manager.add(session_id, websocket, role=role, player_id=player_id)
         accepted = GameEvent(
             event="connection.accepted",
-            payload={"role": role, "connection_id": str(connection.connection_id), "heartbeat_interval_seconds": 15},
+            payload={
+                "role": role,
+                "connection_id": str(connection.connection_id),
+                "heartbeat_interval_seconds": 15,
+            },
             sequence=session.event_sequence,
             state_version=session.state_version,
         )
@@ -133,7 +144,11 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
                     session = await store.get(session_id)
                     await manager.broadcast(session, events)
                     await _record_if_finished(session)
-                elif event_name == "player.answer.submit" and role == "PLAYER" and player_id is not None:
+                elif (
+                    event_name == "player.answer.submit"
+                    and role == "PLAYER"
+                    and player_id is not None
+                ):
                     if not isinstance(command_id, str) or not command_id:
                         raise DomainError("INVALID_PAYLOAD", "Для ответа требуется command_id")
                     events = await store.mutate(
@@ -141,7 +156,9 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
                         lambda current: current.submit_answer(
                             player_id=player_id,
                             question_id=UUID(command_payload["question_id"]),
-                            selected_option_ids=[UUID(value) for value in command_payload["selected_option_ids"]],
+                            selected_option_ids=[
+                                UUID(value) for value in command_payload["selected_option_ids"]
+                            ],
                             command_id=str(command_id),
                         ),
                     )
@@ -164,6 +181,8 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
             manager.remove(session_id, connection.connection_id)
             if connection.player_id is not None:
                 try:
-                    await store.mutate(session_id, lambda current: current.mark_disconnected(connection.player_id))
+                    await store.mutate(
+                        session_id, lambda current: current.mark_disconnected(connection.player_id)
+                    )
                 except DomainError:
                     pass

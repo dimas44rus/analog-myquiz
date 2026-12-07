@@ -35,3 +35,12 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI uses Depends as a declarative default; SQL statements are kept together.
+"backend/app/api/*.py" = ["B008"]
+"backend/app/api/v1/sessions.py" = ["B008"]
+"backend/app/api/auth.py" = ["B008", "E501"]
+"backend/app/db/database.py" = ["E501"]
+# These callbacks are awaited immediately inside each iteration.
+"backend/app/api/v1/websocket.py" = ["B023"]

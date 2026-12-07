@@ -1,19 +1,18 @@
-from contextlib import asynccontextmanager
 import asyncio
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from starlette.concurrency import run_in_threadpool
-
+from app.api.auth import router as auth_router
+from app.api.quizzes import router as quizzes_router
+from app.api.rooms import router as rooms_router
 from app.api.v1.health import router as health_router
 from app.api.v1.sessions import router as sessions_router
 from app.api.v1.websocket import router as websocket_router
-from app.api.quizzes import router as quizzes_router
-from app.api.rooms import router as rooms_router
-from app.api.auth import router as auth_router
-from app.db.database import init_database
 from app.db import database
+from app.db.database import init_database
 from app.state import manager, store
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 
 async def game_clock() -> None:
@@ -22,7 +21,13 @@ async def game_clock() -> None:
             await manager.broadcast(session, events)
             if session.state.value == "FINISHED":
                 ranking = session._finished_payload()["ranking"]
-                await run_in_threadpool(database.finish_game_session, str(session.id), len(session.players), ranking[0]["nickname"] if ranking else None, ranking)
+                await run_in_threadpool(
+                    database.finish_game_session,
+                    str(session.id),
+                    len(session.players),
+                    ranking[0]["nickname"] if ranking else None,
+                    ranking,
+                )
         await asyncio.sleep(0.25)
 
 

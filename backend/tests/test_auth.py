@@ -1,19 +1,32 @@
-from fastapi.testclient import TestClient
-
 from app.db import database
 from app.main import app
+from fastapi.testclient import TestClient
 
 
 def test_accounts_isolate_quizzes_and_history(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "test.db")
     monkeypatch.setattr(database, "LEGACY_DATABASE_PATH", tmp_path / "missing.db")
     with TestClient(app) as client:
-        first = client.post("/api/auth/register", json={"username": "alice", "password": "password123"})
-        second = client.post("/api/auth/register", json={"username": "bob", "password": "password123"})
+        first = client.post(
+            "/api/auth/register", json={"username": "alice", "password": "password123"}
+        )
+        second = client.post(
+            "/api/auth/register", json={"username": "bob", "password": "password123"}
+        )
         assert first.status_code == second.status_code == 201
         a = {"Authorization": "Bearer " + first.json()["token"]}
         b = {"Authorization": "Bearer " + second.json()["token"]}
-        payload = {"title": "Private quiz", "questions": [{"text": "Question?", "options": ["a", "b", "c", "d"], "correct_option_index": 0, "time_limit": 10}]}
+        payload = {
+            "title": "Private quiz",
+            "questions": [
+                {
+                    "text": "Question?",
+                    "options": ["a", "b", "c", "d"],
+                    "correct_option_index": 0,
+                    "time_limit": 10,
+                }
+            ],
+        }
         created = client.post("/api/quizzes", headers=a, json=payload)
         assert created.status_code == 201
         quiz_id = created.json()["id"]
@@ -27,7 +40,12 @@ def test_accounts_isolate_quizzes_and_history(tmp_path, monkeypatch):
         for seconds in (9, 61):
             payload["questions"][0]["time_limit"] = seconds
             assert client.post("/api/quizzes", headers=a, json=payload).status_code == 422
-        assert client.post("/api/auth/login", json={"username": "alice", "password": "wrongpass"}).status_code == 401
+        assert (
+            client.post(
+                "/api/auth/login", json={"username": "alice", "password": "wrongpass"}
+            ).status_code
+            == 401
+        )
         assert client.post("/api/auth/logout", headers=a).status_code == 204
         assert client.get("/api/auth/me", headers=a).status_code == 401
 
@@ -36,21 +54,35 @@ def test_player_history_and_guest_join(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "players.db")
     monkeypatch.setattr(database, "LEGACY_DATABASE_PATH", tmp_path / "missing.db")
     with TestClient(app) as client:
-        host = client.post("/api/auth/register", json={"username": "host", "password": "password123"}).json()
-        player = client.post("/api/auth/register", json={"username": "player", "password": "password123"}).json()
+        host = client.post(
+            "/api/auth/register", json={"username": "host", "password": "password123"}
+        ).json()
+        player = client.post(
+            "/api/auth/register", json={"username": "player", "password": "password123"}
+        ).json()
         host_headers = {"Authorization": "Bearer " + host["token"]}
         player_headers = {"Authorization": "Bearer " + player["token"]}
         quiz = client.get("/api/quizzes", headers=host_headers).json()[0]
         room = client.post("/api/rooms", headers=host_headers, json={"quiz_id": quiz["id"]}).json()
-        joined = client.post("/api/v1/sessions/join", headers=player_headers, json={"pin_code": room["pin_code"], "nickname": "Player"})
+        joined = client.post(
+            "/api/v1/sessions/join",
+            headers=player_headers,
+            json={"pin_code": room["pin_code"], "nickname": "Player"},
+        )
         assert joined.status_code == 200
-        guest = client.post("/api/v1/sessions/join", json={"pin_code": room["pin_code"], "nickname": "Guest"})
+        guest = client.post(
+            "/api/v1/sessions/join", json={"pin_code": room["pin_code"], "nickname": "Guest"}
+        )
         assert guest.status_code == 200
         assert client.get("/api/auth/player-history", headers=player_headers).json() == []
         ranking = [{"player_id": joined.json()["player_id"], "rank": 1, "score": 500}]
         database.finish_game_session(room["session_id"], 2, "Player", ranking)
         history = client.get("/api/auth/player-history", headers=player_headers).json()
         assert len(history) == 1
-        assert (history[0]["quiz_title"], history[0]["rank"], history[0]["score"]) == (quiz["title"], 1, 500)
+        assert (history[0]["quiz_title"], history[0]["rank"], history[0]["score"]) == (
+            quiz["title"],
+            1,
+            500,
+        )
         assert client.get("/api/auth/player-history", headers=host_headers).json() == []
         assert client.get("/api/auth/player-history").status_code == 401
