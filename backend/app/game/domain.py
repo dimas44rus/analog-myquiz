@@ -404,7 +404,7 @@ class GameSession:
             result = next(
                 (item for item in payload["results"] if item["player_id"] == str(player_id)), None
             )
-            return {**payload, "results": [result] if result else []}
+            return {**payload, "results": [result] if result else [], **(result or {}), "rank": self._rank(player_id)}
         if event.event == "leaderboard.updated" and role == "PLAYER":
             self_data = (
                 {"rank": self._rank(player_id), "score": self._player(player_id).score}
@@ -493,6 +493,9 @@ class GameSession:
                 )
             )
             events.append(self._event("leaderboard.updated", self._leaderboard_payload()))
+        elif self.state is GameState.LEADERBOARD:
+            self.state_deadline_at = None
+            events.extend(self.advance(expected_state_version=self.state_version, now=now))
         return events
 
     def _expect_version(self, expected: int) -> None:
