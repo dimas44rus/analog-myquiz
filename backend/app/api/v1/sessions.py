@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
+from starlette.concurrency import run_in_threadpool
+
+from app.api.auth import bearer, current_user
+from app.db import database
 
 from app.game.domain import AnswerOption, DomainError, Question, Quiz
 from app.game.schemas import (
@@ -67,11 +72,14 @@ async def create_session(request: CreateSessionRequest) -> CreateSessionResponse
 
 
 @router.post("/join", response_model=JoinSessionResponse)
-async def join_session(request: JoinSessionRequest) -> JoinSessionResponse:
+async def join_session(request: JoinSessionRequest, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> JoinSessionResponse:
+    user = await run_in_threadpool(current_user, credentials) if credentials else None
     try:
         session, player = await store.join(request.pin_code, request.nickname)
     except DomainError as error:
         raise _http_error(error) from error
+    if user:
+        await run_in_threadpool(database.record_participation, str(session.id), str(player.id), user["id"], session.quiz.title, player.nickname)
     await manager.broadcast(session, [session.player_joined_event(player)])
     return JoinSessionResponse(
         session_id=session.id,

@@ -47,6 +47,7 @@ function useCountdown(deadline) {
 
 function App() {
   const [user, setUser] = useState(null);
+  const [guest, setGuest] = useState(false);
   const [authLoading, setAuthLoading] = useState(Boolean(localStorage.getItem('quiz_token')));
   useEffect(() => {
     if (!localStorage.getItem('quiz_token')) return;
@@ -149,7 +150,7 @@ function App() {
         <section className="workspace-panel">
           {error && <div className="alert error"><CircleAlert size={18} /> {error}</div>}
           {notice && !error && <div className="alert notice"><CheckCircle2 size={18} /> {notice}</div>}
-          {mode === 'host' ? (authLoading ? <p>Загрузка аккаунта...</p> : user ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <AuthForm onLogin={setUser} />) : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} />}
+          {authLoading ? <p>Загрузка аккаунта...</p> : mode === 'host' ? (user ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} /> : <AuthForm onLogin={setUser} />) : (!user && !guest ? <><AuthForm onLogin={setUser} /><button className="secondary-button" onClick={() => setGuest(true)}>Продолжить как гость</button></> : <PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} user={user} onLogin={() => setGuest(false)} onCreate={() => { reset(); setMode('host'); }} />)}
         </section>
       </main>
       <footer className="footer"><span>Аналог МайКвиз</span><span>FastAPI + WebSocket</span></footer>
@@ -172,7 +173,7 @@ function AuthForm({ onLogin }) {
       localStorage.setItem('quiz_token', data.token); onLogin(data.user);
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   };
-  return <div className="form-view"><h2>{register ? 'Создать аккаунт' : 'Вход для ведущего'}</h2><p className="muted">Сохраняйте свои квизы и историю проведённых игр.</p>{error && <div className="inline-error" role="alert">{error}</div>}<form className="quiz-form" onSubmit={submit}><label>Логин<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={64} pattern="[a-zA-Z0-9_.-]+" required autoComplete="username" placeholder="Латинские буквы и цифры" /></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required autoComplete={register ? 'new-password' : 'current-password'} /></label><button className="primary-button" disabled={loading}>{loading ? 'Подождите...' : register ? 'Зарегистрироваться' : 'Войти'}</button><button type="button" className="secondary-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button></form></div>;
+  return <div className="form-view"><h2>{register ? 'Создать аккаунт' : 'Вход в аккаунт'}</h2><p className="muted">Сохраняйте свои квизы и историю игр.</p>{error && <div className="inline-error" role="alert">{error}</div>}<form className="quiz-form" onSubmit={submit}><label>Логин<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={64} pattern="[a-zA-Z0-9_.-]+" required autoComplete="username" placeholder="Латинские буквы и цифры" /></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required autoComplete={register ? 'new-password' : 'current-password'} /></label><button className="primary-button" disabled={loading}>{loading ? 'Подождите...' : register ? 'Зарегистрироваться' : 'Войти'}</button><button type="button" className="secondary-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button></form></div>;
 }
 
 function HostView({ session, snapshot, setSession, connect, send }) {
@@ -307,26 +308,38 @@ function HostGame({ session, snapshot, send }) {
   </div>;
 }
 
-function PlayerView({ session, snapshot, setSession, connect }) {
-  if (!session) return <JoinRoom setSession={setSession} connect={connect} />;
+function PlayerView({ session, snapshot, setSession, connect, user, onLogin, onCreate }) {
+  const [history, setHistory] = useState(null);
+  const [historyError, setHistoryError] = useState('');
+  const showHistory = async () => {
+    try {
+      const response = await fetch(`${API_URL}/api/auth/player-history`, { headers: authHeaders() });
+      if (!response.ok) throw new Error('Не удалось загрузить историю игр');
+      setHistory(await response.json()); setHistoryError('');
+    } catch (err) { setHistoryError(err.message); }
+  };
+  if (!session) return <><JoinRoom setSession={setSession} connect={connect} user={user} />{user ? <div className="builder-actions"><button className="secondary-button" onClick={showHistory}>История игр</button><button className="secondary-button" onClick={onCreate}>Создать квиз</button></div> : <button className="secondary-button" onClick={onLogin}>Войти в аккаунт</button>}{historyError && <p className="inline-error" role="alert">{historyError}</p>}{history && <div className="leaderboard"><h3>История игр</h3>{history.length ? history.map((game) => <div className="leader-row" key={game.session_id + game.nickname}><span>{game.quiz_title}<br /><small>{new Date(game.played_at).toLocaleString('ru-RU')} · {game.nickname}</small></span><span>Место: {game.rank}</span><strong>{game.score} очков</strong></div>) : <p className="muted">Завершённых игр пока нет.</p>}</div>}</>;
   return <PlayerGame session={session} snapshot={snapshot} />;
 }
 
-function JoinRoom({ setSession, connect }) {
+function JoinRoom({ setSession, connect, user }) {
   const [pin, setPin] = useState('');
   const [nickname, setNickname] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const join = async (event) => {
     event.preventDefault();
     setLoading(true);
-    const response = await fetch(`${API_URL}/api/v1/sessions/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin_code: pin, nickname }) });
-    const data = await response.json();
-    setLoading(false);
-    if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Не удалось войти в комнату');
-    setSession({ ...data, role: 'PLAYER' });
-    connect({ sessionId: data.session_id, role: 'PLAYER', token: data.reconnect_token, playerId: data.player_id });
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/api/v1/sessions/join`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(user ? authHeaders() : {}) }, body: JSON.stringify({ pin_code: pin, nickname }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Не удалось войти в комнату');
+      setSession({ ...data, role: 'PLAYER' });
+      connect({ sessionId: data.session_id, role: 'PLAYER', token: data.reconnect_token, playerId: data.player_id });
+    } catch (err) { setError(err.message); } finally { setLoading(false); }
   };
-  return <div className="form-view player-form"><div className="section-kicker"><span className="kicker-icon player"><Smartphone size={18} /></span><span>Режим игрока</span></div><h2>Войдите в игру</h2><p className="muted">Введите код комнаты с экрана ведущего.</p><form onSubmit={join} className="quiz-form"><label>PIN-код<input className="pin-input" inputMode="numeric" maxLength="6" placeholder="000000" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} /></label><label>Ваш никнейм<input maxLength="32" placeholder="Например, Даша" value={nickname} onChange={(event) => setNickname(event.target.value)} /></label><button className="primary-button" disabled={loading || pin.length !== 6 || nickname.trim().length < 2}>{loading ? <LoaderCircle className="spin" size={18} /> : <Gamepad2 size={18} />} {loading ? 'Подключаем...' : 'Войти в комнату'} <ArrowRight size={17} /></button></form></div>;
+  return <div className="form-view player-form"><div className="section-kicker"><span className="kicker-icon player"><Smartphone size={18} /></span><span>Режим игрока</span></div><h2>Войдите в игру</h2><p className="muted">Введите код комнаты с экрана ведущего.</p>{error && <div className="inline-error" role="alert">{error}</div>}<form onSubmit={join} className="quiz-form"><label>PIN-код<input className="pin-input" inputMode="numeric" maxLength="6" placeholder="000000" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} /></label><label>Ваш никнейм<input maxLength="32" placeholder="Например, Даша" value={nickname} onChange={(event) => setNickname(event.target.value)} /></label><button className="primary-button" disabled={loading || pin.length !== 6 || nickname.trim().length < 2}>{loading ? <LoaderCircle className="spin" size={18} /> : <Gamepad2 size={18} />} {loading ? 'Подключаем...' : 'Войти в комнату'} <ArrowRight size={17} /></button></form></div>;
 }
 
 function PlayerGame({ session, snapshot }) {

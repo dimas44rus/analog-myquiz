@@ -30,3 +30,27 @@ def test_accounts_isolate_quizzes_and_history(tmp_path, monkeypatch):
         assert client.post("/api/auth/login", json={"username": "alice", "password": "wrongpass"}).status_code == 401
         assert client.post("/api/auth/logout", headers=a).status_code == 204
         assert client.get("/api/auth/me", headers=a).status_code == 401
+
+
+def test_player_history_and_guest_join(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "players.db")
+    monkeypatch.setattr(database, "LEGACY_DATABASE_PATH", tmp_path / "missing.db")
+    with TestClient(app) as client:
+        host = client.post("/api/auth/register", json={"username": "host", "password": "password123"}).json()
+        player = client.post("/api/auth/register", json={"username": "player", "password": "password123"}).json()
+        host_headers = {"Authorization": "Bearer " + host["token"]}
+        player_headers = {"Authorization": "Bearer " + player["token"]}
+        quiz = client.get("/api/quizzes", headers=host_headers).json()[0]
+        room = client.post("/api/rooms", headers=host_headers, json={"quiz_id": quiz["id"]}).json()
+        joined = client.post("/api/v1/sessions/join", headers=player_headers, json={"pin_code": room["pin_code"], "nickname": "Player"})
+        assert joined.status_code == 200
+        guest = client.post("/api/v1/sessions/join", json={"pin_code": room["pin_code"], "nickname": "Guest"})
+        assert guest.status_code == 200
+        assert client.get("/api/auth/player-history", headers=player_headers).json() == []
+        ranking = [{"player_id": joined.json()["player_id"], "rank": 1, "score": 500}]
+        database.finish_game_session(room["session_id"], 2, "Player", ranking)
+        history = client.get("/api/auth/player-history", headers=player_headers).json()
+        assert len(history) == 1
+        assert (history[0]["quiz_title"], history[0]["rank"], history[0]["score"]) == (quiz["title"], 1, 500)
+        assert client.get("/api/auth/player-history", headers=host_headers).json() == []
+        assert client.get("/api/auth/player-history").status_code == 401

@@ -45,6 +45,10 @@ def _create_schema(db: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS quiz_owners (quiz_id TEXT PRIMARY KEY REFERENCES quizzes(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id));
+        CREATE TABLE IF NOT EXISTS player_games (
+            player_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
+            quiz_title TEXT NOT NULL, nickname TEXT NOT NULL, played_at TEXT, score INTEGER, rank INTEGER
+        );
         """
     )
     session_columns = db.execute("PRAGMA table_info(game_sessions)").fetchall()
@@ -131,10 +135,23 @@ def create_game_session(session_id: str, quiz_id: str, pin_code: str, user_id: s
         db.execute("INSERT INTO game_owners (session_id, user_id, quiz_title) VALUES (?, ?, ?)", (session_id, user_id, title))
 
 
-def finish_game_session(session_id: str, players_count: int, winner_name: str | None) -> None:
+def finish_game_session(session_id: str, players_count: int, winner_name: str | None, ranking: list[dict] | None = None) -> None:
     with _connection() as db:
         db.execute("UPDATE game_sessions SET players_count = ?, winner_name = ?, played_at = ? WHERE id = ?", (players_count, winner_name, datetime.now(timezone.utc).isoformat(), session_id))
         db.execute("UPDATE game_owners SET finished = 1 WHERE session_id = ?", (session_id,))
+        for player in ranking or []:
+            db.execute("UPDATE player_games SET played_at = ?, score = ?, rank = ? WHERE session_id = ? AND player_id = ? AND played_at IS NULL", (datetime.now(timezone.utc).isoformat(), player["score"], player["rank"], session_id, player["player_id"]))
+
+
+def record_participation(session_id: str, player_id: str, user_id: str, title: str, nickname: str) -> None:
+    with _connection() as db:
+        db.execute("INSERT INTO player_games (session_id, player_id, user_id, quiz_title, nickname) VALUES (?, ?, ?, ?, ?)", (session_id, player_id, user_id, title, nickname))
+
+
+def player_history(user_id: str) -> list[dict]:
+    with _connection() as db:
+        rows = db.execute("SELECT session_id, quiz_title, nickname, played_at, score, rank FROM player_games WHERE user_id = ? AND played_at IS NOT NULL ORDER BY played_at DESC", (user_id,)).fetchall()
+        return [dict(row) for row in rows]
 
 
 def can_access_quiz(quiz_id: str, user_id: str) -> bool:

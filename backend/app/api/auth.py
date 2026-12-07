@@ -82,3 +82,8 @@ def logout(credentials: HTTPAuthorizationCredentials = Depends(bearer)) -> None:
 @router.get("/history")
 def history(user: dict = Depends(current_user)) -> list[dict]:
     return database.game_history(user["id"])
+
+
+@router.get("/player-history")
+def player_history(user: dict = Depends(current_user)) -> list[dict]:
+    return database.player_history(user["id"])
