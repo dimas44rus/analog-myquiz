@@ -8,7 +8,7 @@ WebSocket endpoint:
 GET /api/v1/ws/sessions/{session_id}
 ```
 
-The socket is opened over `wss` in production. The first frame must be `connection.authenticate` within five seconds. The reconnect token is issued by the HTTP join/start endpoint, is stored hashed in PostgreSQL, and is never broadcast to other clients.
+The socket should use `wss` in production. The first frame must be `connection.authenticate`. The current development store keeps room and reconnect tokens in memory.
 
 The server accepts two roles:
 
@@ -62,12 +62,13 @@ Payload:
   "protocol_version": 1,
   "role": "PLAYER",
   "access_token": null,
+  "jwt_token": null,
   "reconnect_token": "opaque-token",
   "last_sequence": 21
 }
 ```
 
-`HOST` uses `access_token` or the host session token. `PLAYER` uses `reconnect_token`. A player token can restore the same `session_player` after a page refresh. Tokens are accepted only over TLS and are never written to logs.
+`HOST` sends the room token in `access_token` and the account JWT in `jwt_token`; the JWT must belong to the room creator and is rechecked on host messages. `PLAYER` sends `reconnect_token` and needs no account JWT. Use TLS in production and keep tokens out of logs.
 
 ### `connection.resync.request`
 

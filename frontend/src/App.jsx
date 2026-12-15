@@ -87,6 +87,7 @@ function App() {
           protocol_version: 1,
           role,
           access_token: role === 'HOST' ? token : null,
+          jwt_token: role === 'HOST' ? localStorage.getItem('quiz_token') : null,
           reconnect_token: role === 'PLAYER' ? token : null,
           last_sequence: 0,
         },
@@ -182,7 +183,7 @@ function AuthForm({ onLogin, host = false }) {
       const response = await fetch(`${API_URL}/api/auth/${register ? 'register' : 'login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Проверьте логин и пароль');
-      localStorage.setItem('quiz_token', data.token); onLogin(data.user);
+      localStorage.setItem('quiz_token', data.accessToken); onLogin(data.user);
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   };
   return <div className="form-view"><h2>{register ? 'Создать аккаунт' : host ? 'Вход для ведущего' : 'Вход в аккаунт'}</h2><p className="muted">{host ? 'Войдите или создайте аккаунт' : 'Сохраняйте свои квизы и историю игр'}</p>{error && <div className="inline-error" role="alert">{error}</div>}<form className="quiz-form" onSubmit={submit}><label>Логин<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={64} pattern="[a-zA-Z0-9_.-]+" required autoComplete="username" placeholder="Латинские буквы и цифры" /></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required autoComplete={register ? 'new-password' : 'current-password'} /></label><button className="primary-button" disabled={loading}>{loading ? 'Подождите...' : register ? 'Зарегистрироваться' : 'Войти'}</button><button type="button" className="secondary-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button></form></div>;
