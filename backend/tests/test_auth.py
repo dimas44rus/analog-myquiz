@@ -96,7 +96,13 @@ def test_guest_demo_and_private_access(tmp_path, monkeypatch):
         assert demos.status_code == 200 and len(demos.json()) >= 3
         demo_id = demos.json()[0]["id"]
         assert client.get(f"/api/quizzes/demo/{demo_id}/questions").json()
-        room = client.post(f"/api/rooms/guest/demo/{demo_id}")
+        assert client.post(f"/api/rooms/guest/demo/{demo_id}").status_code == 401
+        assert client.post("/api/rooms", json={"quiz_id": demo_id}).status_code == 401
+        user = client.post(
+            "/api/auth/register", json={"username": "owner", "password": "password123"}
+        ).json()
+        headers = {"Authorization": "Bearer " + user["token"]}
+        room = client.post(f"/api/rooms/guest/demo/{demo_id}", headers=headers)
         assert room.status_code == 201
         assert (
             client.post(
@@ -105,10 +111,6 @@ def test_guest_demo_and_private_access(tmp_path, monkeypatch):
             ).status_code
             == 200
         )
-        user = client.post(
-            "/api/auth/register", json={"username": "owner", "password": "password123"}
-        ).json()
-        headers = {"Authorization": "Bearer " + user["token"]}
         payload = {
             "title": "Local",
             "questions": [
@@ -117,7 +119,9 @@ def test_guest_demo_and_private_access(tmp_path, monkeypatch):
         }
         private_id = client.post("/api/quizzes", headers=headers, json=payload).json()["id"]
         assert client.get(f"/api/quizzes/demo/{private_id}/questions").status_code == 404
-        assert client.post(f"/api/rooms/guest/demo/{private_id}").status_code == 404
+        assert (
+            client.post(f"/api/rooms/guest/demo/{private_id}", headers=headers).status_code == 404
+        )
         assert client.post("/api/rooms/guest", json=payload).status_code == 401
         assert client.post("/api/rooms/guest", headers=headers, json=payload).status_code == 201
         assert client.post("/api/quizzes", json=payload).status_code == 401

@@ -53,7 +53,9 @@ async def create_room(
 
 
 @router.post("/guest/demo/{quiz_id}", response_model=CreateSessionResponse, status_code=201)
-async def create_demo_room(quiz_id: str) -> CreateSessionResponse:
+async def create_demo_room(
+    quiz_id: str, user: dict = Depends(current_user)
+) -> CreateSessionResponse:
     quiz = await run_in_threadpool(database.get_quiz, quiz_id)
     if quiz is None or not quiz.is_system:
         raise HTTPException(status_code=404, detail="Квиз не найден")
