@@ -1,5 +1,10 @@
+import asyncio
+from uuid import UUID
+
 from app.db import database
 from app.main import app
+from app.services.quiz_service import record_to_domain
+from app.state import store
 from fastapi.testclient import TestClient
 
 
@@ -24,21 +29,34 @@ def test_accounts_isolate_quizzes_and_history(tmp_path, monkeypatch):
                     "options": ["a", "b", "c", "d"],
                     "correct_option_index": 0,
                     "time_limit": 10,
+                    "max_points": 2400,
                 }
             ],
         }
         created = client.post("/api/quizzes", headers=a, json=payload)
         assert created.status_code == 201
         quiz_id = created.json()["id"]
+        saved_quiz = database.get_quiz(quiz_id)
+        assert saved_quiz is not None
+        assert saved_quiz.questions[0].max_points == 2400
+        assert record_to_domain(saved_quiz).questions[0].base_score == 2400
         assert quiz_id not in [quiz["id"] for quiz in client.get("/api/quizzes", headers=b).json()]
         assert client.delete(f"/api/quizzes/{quiz_id}", headers=b).status_code == 403
         assert client.post("/api/rooms", headers=b, json={"quiz_id": quiz_id}).status_code == 404
         room = client.post("/api/rooms", headers=a, json={"quiz_id": quiz_id}).json()
+        guest_room = client.post("/api/rooms/guest", headers=a, json=payload)
+        assert guest_room.status_code == 201
+        guest_session = asyncio.run(store.get(UUID(guest_room.json()["session_id"])))
+        assert guest_session.quiz.questions[0].base_score == 2400
         database.finish_game_session(room["session_id"], 2, "Winner")
         assert client.get("/api/auth/history", headers=a).json()[0]["winner_name"] == "Winner"
         assert client.get("/api/auth/history", headers=b).json() == []
         for seconds in (9, 61):
             payload["questions"][0]["time_limit"] = seconds
+            assert client.post("/api/quizzes", headers=a, json=payload).status_code == 422
+        for max_points in (0, 100001):
+            payload["questions"][0]["time_limit"] = 30
+            payload["questions"][0]["max_points"] = max_points
             assert client.post("/api/quizzes", headers=a, json=payload).status_code == 422
         assert (
             client.post(

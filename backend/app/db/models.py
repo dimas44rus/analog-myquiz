@@ -14,6 +14,7 @@ class Question:
     correct_option_index: int
     explanation: str
     time_limit: int
+    max_points: int = 1000
     question_type: str = "choice"
 
 

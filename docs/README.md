@@ -10,6 +10,7 @@
 - [Конечный автомат игры](architecture/game-state-machine.md) — состояния, переходы и инварианты.
 - [WebSocket-контракт](architecture/websocket-protocol.md) — события, payload и права получателей.
 - [Nginx для production](tasks/nginx-production.md) — раздача сборки frontend и проксирование API/WebSocket.
+- [Максимум баллов и скорость ответа](tasks/speed-based-scoring.md) — настройка очков вопроса и начисление баллов по времени ответа.
 - [Шаблон задачи](tasks/TEMPLATE.md) — структура отдельного документа для задачи.
 - `tasks/` — документы конкретных задач. Для каждой крупной задачи создаётся отдельный файл.
 

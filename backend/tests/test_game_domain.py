@@ -56,17 +56,17 @@ def test_text_answer_hidden_and_checked(answer, correct):
 
 
 def test_speed_scoring_is_bounded_and_decreases_with_time() -> None:
-    fast = calculate_points(is_correct=True, base_score=1000, response_ms=0, time_limit_seconds=30)
+    fast = calculate_points(is_correct=True, base_score=2400, response_ms=0, time_limit_seconds=30)
     slow = calculate_points(
-        is_correct=True, base_score=1000, response_ms=30_000, time_limit_seconds=30
+        is_correct=True, base_score=2400, response_ms=30_000, time_limit_seconds=30
     )
     late = calculate_points(
-        is_correct=True, base_score=1000, response_ms=60_000, time_limit_seconds=30
+        is_correct=True, base_score=2400, response_ms=60_000, time_limit_seconds=30
     )
 
-    assert fast == 1000
-    assert slow == 500
-    assert late == 500
+    assert fast == 2400
+    assert slow == 1200
+    assert late == 1200
 
 
 def test_session_transitions_and_hides_correct_answer_until_reveal() -> None:

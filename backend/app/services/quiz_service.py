@@ -23,7 +23,7 @@ def record_to_domain(record: QuizRecord) -> Quiz:
             ),
             explanation=question.explanation,
             time_limit_seconds=question.time_limit,
-            base_score=1000,
+            base_score=question.max_points,
             allow_multiple_answers=False,
             question_type=question.question_type,
         )

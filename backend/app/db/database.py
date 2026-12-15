@@ -34,7 +34,8 @@ def _create_schema(db: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS questions (
             id TEXT PRIMARY KEY, quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
             order_index INTEGER NOT NULL, text TEXT NOT NULL, options_json TEXT NOT NULL,
-            correct_index INTEGER NOT NULL, explanation TEXT NOT NULL DEFAULT '', time_limit INTEGER NOT NULL DEFAULT 30
+            correct_index INTEGER NOT NULL, explanation TEXT NOT NULL DEFAULT '', time_limit INTEGER NOT NULL DEFAULT 30,
+            max_points INTEGER NOT NULL DEFAULT 1000
         );
         CREATE TABLE IF NOT EXISTS game_sessions (
             id TEXT PRIMARY KEY, quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE SET NULL,
@@ -54,6 +55,8 @@ def _create_schema(db: sqlite3.Connection) -> None:
     )
     if not any(col[1] == "question_type" for col in db.execute("PRAGMA table_info(questions)")):
         db.execute("ALTER TABLE questions ADD COLUMN question_type TEXT NOT NULL DEFAULT 'choice'")
+    if not any(col[1] == "max_points" for col in db.execute("PRAGMA table_info(questions)")):
+        db.execute("ALTER TABLE questions ADD COLUMN max_points INTEGER NOT NULL DEFAULT 1000")
     session_columns = db.execute("PRAGMA table_info(game_sessions)").fetchall()
     quiz_id_column = next((column for column in session_columns if column[1] == "quiz_id"), None)
     if quiz_id_column is not None and quiz_id_column[3]:
@@ -177,6 +180,7 @@ def _to_quiz(row: sqlite3.Row, questions: list[sqlite3.Row]) -> Quiz:
                 correct_option_index=q["correct_index"],
                 explanation=q["explanation"],
                 time_limit=q["time_limit"],
+                max_points=q["max_points"],
                 question_type=q["question_type"],
             )
             for q in questions
@@ -243,7 +247,7 @@ def create_quiz(
         db.execute("INSERT INTO quiz_owners VALUES (?, ?)", (quiz_id, user_id))
         for index, question in enumerate(questions, start=1):
             db.execute(
-                "INSERT INTO questions (id, quiz_id, order_index, text, options_json, correct_index, explanation, time_limit, question_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO questions (id, quiz_id, order_index, text, options_json, correct_index, explanation, time_limit, max_points, question_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(uuid4()),
                     quiz_id,
@@ -253,6 +257,7 @@ def create_quiz(
                     question["correct_option_index"],
                     question["explanation"],
                     question["time_limit"],
+                    question.get("max_points", 1000),
                     question["question_type"],
                 ),
             )

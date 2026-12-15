@@ -85,7 +85,7 @@ async def create_guest_room(
             ),
             explanation=q.explanation,
             time_limit_seconds=q.time_limit,
-            base_score=1000,
+            base_score=q.max_points,
             allow_multiple_answers=False,
             question_type=q.question_type,
         )

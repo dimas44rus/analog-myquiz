@@ -18,6 +18,7 @@ class QuizQuestionInput(BaseModel):
     correct_option_index: int = Field(ge=0, le=3)
     explanation: str = Field(default="", max_length=2000)
     time_limit: int = Field(default=30, ge=10, le=60)
+    max_points: int = Field(default=1000, ge=1, le=100000)
 
 
 class CreateQuizRequest(BaseModel):
