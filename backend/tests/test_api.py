@@ -36,7 +36,9 @@ def test_create_and_join_session(tmp_path, monkeypatch) -> None:
             "/api/auth/register", json={"username": "host", "password": "password123"}
         ).json()
         created = client.post(
-            "/api/v1/sessions", json=request, headers={"Authorization": "Bearer " + user["token"]}
+            "/api/v1/sessions",
+            json=request,
+            headers={"Authorization": "Bearer " + user["accessToken"]},
         )
         joined = client.post(
             "/api/v1/sessions/join",

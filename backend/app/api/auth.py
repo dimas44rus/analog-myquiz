@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import secrets
 import sqlite3
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
+import jwt
 from app.db import database
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -25,31 +28,64 @@ def password_hash(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000).hex()
 
 
+def signing_key() -> str:
+    configured = os.environ.get("JWT_SECRET")
+    if configured is not None:
+        if len(configured.encode()) < 32:
+            raise RuntimeError("JWT_SECRET must contain at least 32 bytes")
+        return configured
+    path = Path(__file__).resolve().parents[2] / ".jwt-signing.key"
+    try:
+        with path.open("x", encoding="utf-8") as key_file:
+            key_file.write(secrets.token_urlsafe(48))
+    except FileExistsError:
+        pass
+    return path.read_text(encoding="utf-8").strip()
+
+
+def token_claims(token: str) -> dict:
+    try:
+        claims = jwt.decode(
+            token,
+            signing_key(),
+            algorithms=["HS256"],
+            options={"require": ["sub", "exp", "iat", "jti"]},
+        )
+        with database._connection() as db:
+            revoked = db.execute(
+                "SELECT 1 FROM revoked_jwts WHERE jti = ?", (claims["jti"],)
+            ).fetchone()
+        if revoked:
+            raise jwt.InvalidTokenError("Token revoked")
+        return claims
+    except jwt.InvalidTokenError as exc:
+        raise HTTPException(status_code=401, detail="Войдите в аккаунт") from exc
+
+
+def user_from_token(token: str) -> dict:
+    claims = token_claims(token)
+    with database._connection() as db:
+        user = db.execute(
+            "SELECT id, username FROM users WHERE id = ?", (claims["sub"],)
+        ).fetchone()
+    if user is None:
+        raise HTTPException(status_code=401, detail="Войдите в аккаунт")
+    return dict(user)
+
+
 def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
     if credentials:
-        digest = hashlib.sha256(credentials.credentials.encode()).hexdigest()
-        with database._connection() as db:
-            user = db.execute(
-                "SELECT u.id, u.username FROM users u JOIN auth_sessions s ON s.user_id = u.id WHERE s.token_hash = ? AND s.expires_at > ?",
-                (digest, datetime.now(UTC).isoformat()),
-            ).fetchone()
-            if user:
-                return dict(user)
+        return user_from_token(credentials.credentials)
     raise HTTPException(status_code=401, detail="Войдите в аккаунт")
 
 
 def issue_token(user_id: str) -> str:
-    token = secrets.token_urlsafe(32)
-    with database._connection() as db:
-        db.execute(
-            "INSERT INTO auth_sessions VALUES (?, ?, ?)",
-            (
-                hashlib.sha256(token.encode()).hexdigest(),
-                user_id,
-                (datetime.now(UTC) + timedelta(days=30)).isoformat(),
-            ),
-        )
-    return token
+    now = datetime.now(UTC)
+    return jwt.encode(
+        {"sub": user_id, "iat": now, "exp": now + timedelta(hours=8), "jti": str(uuid4())},
+        signing_key(),
+        algorithm="HS256",
+    )
 
 
 @router.post("/register", status_code=201)
@@ -65,7 +101,7 @@ def register(credentials: Credentials) -> dict:
             )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="Имя пользователя уже занято") from exc
-    return {"token": issue_token(user_id), "user": {"id": user_id, "username": username}}
+    return {"accessToken": issue_token(user_id), "user": {"id": user_id, "username": username}}
 
 
 @router.post("/login")
@@ -79,7 +115,10 @@ def login(credentials: Credentials) -> dict:
     salt, stored = row["password_hash"].split("$", 1)
     if not hmac.compare_digest(password_hash(credentials.password, salt), stored):
         raise HTTPException(status_code=401, detail="Неверный логин или пароль")
-    return {"token": issue_token(row["id"]), "user": {"id": row["id"], "username": row["username"]}}
+    return {
+        "accessToken": issue_token(row["id"]),
+        "user": {"id": row["id"], "username": row["username"]},
+    }
 
 
 @router.get("/me")
@@ -88,11 +127,16 @@ def me(user: dict = Depends(current_user)) -> dict:
 
 
 @router.post("/logout", status_code=204)
-def logout(credentials: HTTPAuthorizationCredentials = Depends(bearer)) -> None:
+def logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Войдите в аккаунт")
+    claims = token_claims(credentials.credentials)
     with database._connection() as db:
         db.execute(
-            "DELETE FROM auth_sessions WHERE token_hash = ?",
-            (hashlib.sha256(credentials.credentials.encode()).hexdigest(),),
+            "DELETE FROM revoked_jwts WHERE expires_at <= ?", (int(datetime.now(UTC).timestamp()),)
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO revoked_jwts VALUES (?, ?)", (claims["jti"], claims["exp"])
         )
 
 

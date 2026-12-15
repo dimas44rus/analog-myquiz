@@ -155,6 +155,7 @@ class GameSession:
     pin_code: str
     id: UUID = field(default_factory=uuid4)
     host_token: str = field(default_factory=lambda: uuid4().hex + uuid4().hex)
+    host_user_id: str | None = None
     state: GameState = GameState.LOBBY
     state_version: int = 0
     event_sequence: int = 0

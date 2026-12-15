@@ -35,7 +35,7 @@ async def create_room(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
         ) from error
-    session = await store.create(domain_quiz)
+    session = await store.create(domain_quiz, user["id"])
     await run_in_threadpool(
         database.create_game_session,
         str(session.id),
@@ -59,7 +59,7 @@ async def create_demo_room(
     quiz = await run_in_threadpool(database.get_quiz, quiz_id)
     if quiz is None or not quiz.is_system:
         raise HTTPException(status_code=404, detail="Квиз не найден")
-    session = await store.create(record_to_domain(quiz))
+    session = await store.create(record_to_domain(quiz), user["id"])
     return CreateSessionResponse(
         session_id=session.id,
         pin_code=session.pin_code,
@@ -100,7 +100,8 @@ async def create_guest_room(
             intro_duration_seconds=3,
             answer_reveal_duration_seconds=6,
             leaderboard_duration_seconds=8,
-        )
+        ),
+        user["id"],
     )
     return CreateSessionResponse(
         session_id=session.id,

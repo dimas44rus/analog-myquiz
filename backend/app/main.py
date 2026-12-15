@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from app.api.auth import router as auth_router
+from app.api.auth import signing_key
 from app.api.quizzes import router as quizzes_router
 from app.api.rooms import router as rooms_router
 from app.api.v1.health import router as health_router
@@ -34,6 +35,7 @@ async def game_clock() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_database()
+    signing_key()
     clock_task = asyncio.create_task(game_clock())
     try:
         yield

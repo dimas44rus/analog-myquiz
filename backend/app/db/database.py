@@ -44,6 +44,7 @@ def _create_schema(db: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_questions_quiz_order ON questions(quiz_id, order_index);
         CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS revoked_jwts (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS quiz_owners (quiz_id TEXT PRIMARY KEY REFERENCES quizzes(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id));
         CREATE TABLE IF NOT EXISTS player_games (
             player_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),

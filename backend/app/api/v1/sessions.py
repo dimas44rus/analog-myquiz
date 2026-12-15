@@ -66,7 +66,7 @@ async def create_session(
             answer_reveal_duration_seconds=request.answer_reveal_duration_seconds,
             leaderboard_duration_seconds=request.leaderboard_duration_seconds,
         )
-        session = await store.create(quiz)
+        session = await store.create(quiz, user["id"])
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)

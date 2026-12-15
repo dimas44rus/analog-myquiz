@@ -24,9 +24,9 @@ class SessionStore:
         self._pins: dict[str, UUID] = {}
         self._locks: dict[UUID, asyncio.Lock] = {}
 
-    async def create(self, quiz: Quiz) -> GameSession:
+    async def create(self, quiz: Quiz, host_user_id: str | None = None) -> GameSession:
         pin = await self._new_pin()
-        session = GameSession(quiz=quiz, pin_code=pin)
+        session = GameSession(quiz=quiz, pin_code=pin, host_user_id=host_user_id)
         self._sessions[session.id] = session
         self._locks[session.id] = asyncio.Lock()
         self._pins[pin] = session.id

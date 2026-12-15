@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from app.api.auth import user_from_token
 from app.db import database
 from app.game.domain import DomainError, GameEvent
 from app.realtime.manager import Connection
 from app.state import manager, store
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/ws", tags=["realtime"])
@@ -72,8 +73,19 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
         role = str(payload.get("role", "")).upper()
         session = await store.get(session_id)
         player_id: UUID | None = None
+        jwt_token = payload.get("jwt_token")
         if role == "HOST":
-            if payload.get("access_token") != session.host_token:
+            try:
+                if not isinstance(jwt_token, str):
+                    raise HTTPException(status_code=401)
+                user = await run_in_threadpool(user_from_token, jwt_token)
+            except HTTPException:
+                await websocket.close(code=4401, reason="Valid JWT required")
+                return
+            if (
+                user["id"] != session.host_user_id
+                or payload.get("access_token") != session.host_token
+            ):
                 await websocket.close(code=4403, reason="Invalid host token")
                 return
         elif role == "PLAYER":
@@ -103,6 +115,14 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
 
         while True:
             message = await websocket.receive_json()
+            if role == "HOST":
+                try:
+                    user = await run_in_threadpool(user_from_token, jwt_token)
+                    if user["id"] != session.host_user_id:
+                        raise HTTPException(status_code=403)
+                except HTTPException:
+                    await websocket.close(code=4401, reason="JWT expired or revoked")
+                    return
             event_name = message.get("event")
             command_payload = message.get("payload") or {}
             command_id = command_payload.get("command_id")
