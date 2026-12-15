@@ -535,3 +535,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .pin-cells span.filled { animation: digit-snap .3s cubic-bezier(.2,1.5,.4,1) both; }
 .home-content .primary-button:not(:disabled) { background: #2447ad; color: #fff; box-shadow: 0 3px 0 #172e74; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+.player-account-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #d9d9d1; color: #62645c; font-size: 13px; line-height: 1.5; text-align: center; }
+.player-account-link { padding: 0; border: 0; color: #2447ad; background: transparent; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.player-account-link:hover { color: #193b9f; text-decoration-thickness: 2px; }
