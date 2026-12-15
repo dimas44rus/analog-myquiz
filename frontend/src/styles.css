@@ -321,3 +321,35 @@ textarea:focus, input:focus { border-color: #6654d9; box-shadow: 0 0 0 3px #eeea
 @keyframes card-remove { to { opacity: 0; transform: scale(.82); max-height: 0; margin: 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+/* Unslop: quiet surfaces, a clear game-code entry and purposeful motion. */
+.landing-shell { color: #25231f; background: #f7f4ee; }
+.landing-header { min-height: 64px; padding: 0 32px; background: #fdfbf7; border-bottom: 1px solid #e5e0d7; }
+.landing-header button, .landing-header nav button { color: #514d45; font-weight: 500; }
+.landing-header button:hover { color: #8d402a; }
+.landing-brand { letter-spacing: 0; font-weight: 600; }
+.landing-brand span, .landing-logo span { color: #a0472d; }
+.landing-account { background: #eee9e0 !important; border-radius: 8px !important; }
+.landing-shape { display: none; }
+.landing-center { width: min(440px, calc(100% - 32px)); padding: 40px 32px; background: #fdfbf7; border: 1px solid #e5e0d7; border-radius: 16px; }
+.landing-logo { margin-bottom: 24px; font-size: 32px; font-weight: 600; letter-spacing: -.02em; }
+.landing-center h1 { margin-bottom: 24px; font-size: 22px; font-weight: 500; }
+.landing-center form { gap: 12px; width: min(280px, 100%); }
+.landing-center input { min-height: 48px; border-color: #d9d2c7; }
+.landing-center input::placeholder { color: #777168; }
+.landing-center form button { min-height: 48px; border-radius: 8px; background: #963f28; font-weight: 600; }
+.landing-center form button:hover:not(:disabled) { background: #78301e; }
+.landing-footer { color: #777168; font-weight: 400; }
+.app-shell { background: #f7f7f6; }
+.topbar { background: #fff; border-color: #e6e6e4; }
+.workspace-panel, .quiz-card { border-color: #e5e5e3; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.brand-mark, .primary-button { background: #963f28; }
+.primary-button { box-shadow: none; font-weight: 600; }
+.primary-button:hover:not(:disabled) { background: #78301e; transform: none; }
+.library-tab.active, .mode-button.active { color: #813621; background: #f4ebe7; box-shadow: none; }
+.eyebrow, .room-label, .section-kicker, .question-number { color: #813621; letter-spacing: 0; text-transform: none; font-weight: 600; }
+.quiz-card:hover { transform: none; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.pulse-icon { animation: none; }
+h1, h2 { font-weight: 600; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #963f28; outline-offset: 2px; }
+@media (max-width: 600px) { .landing-header { padding: 12px 16px; } .landing-center { padding: 32px 24px; } }
