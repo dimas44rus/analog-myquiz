@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -29,6 +30,29 @@ def make_quiz(*, intro_enabled: bool = False) -> Quiz:
         allow_multiple_answers=False,
     )
     return Quiz(id=uuid4(), title="Test quiz", questions=(question,), intro_enabled=intro_enabled)
+
+
+@pytest.mark.parametrize(("answer", "correct"), [("  oPTION 1  ", True), ("wrong", False)])
+def test_text_answer_hidden_and_checked(answer, correct):
+    quiz = make_quiz()
+    question = replace(quiz.questions[0], question_type="text")
+    session = GameSession(quiz=replace(quiz, questions=(question,)), pin_code="123456")
+    player = session.add_player("Alice", "token")
+    events = session.start(expected_state_version=0)
+    active = next(event for event in events if event.event == "question.active.started")
+    assert active.payload["question"]["options"] == []
+    assert "Option 1" not in str(active.payload)
+    events = session.submit_answer(
+        player_id=player.id,
+        question_id=question.id,
+        selected_option_ids=[],
+        text_answer=answer,
+        command_id="1",
+    )
+    reveal = next(event for event in events if event.event == "answer.reveal.started")
+    projected = session.project_event(reveal, role="PLAYER", player_id=player.id)
+    assert projected["correct"] is correct
+    assert projected["correct_text"] == "Option 1"
 
 
 def test_speed_scoring_is_bounded_and_decreases_with_time() -> None:

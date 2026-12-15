@@ -58,6 +58,7 @@ class Question:
     base_score: int
     allow_multiple_answers: bool
     media_url: str | None = None
+    question_type: str = "choice"
 
     def __post_init__(self) -> None:
         if len(self.options) != 4:
@@ -266,6 +267,7 @@ class GameSession:
         question_id: UUID,
         selected_option_ids: Iterable[UUID],
         command_id: str,
+        text_answer: str | None = None,
         now: datetime | None = None,
     ) -> list[GameEvent]:
         current = now or utc_now()
@@ -285,14 +287,30 @@ class GameSession:
             raise DomainError("ALREADY_ANSWERED", "Ответ на этот вопрос уже принят")
         selected = frozenset(selected_option_ids)
         valid_option_ids = {option.id for option in question.options}
-        if not selected or not selected.issubset(valid_option_ids):
+        if question.question_type == "text":
+            if (
+                not isinstance(text_answer, str)
+                or not text_answer.strip()
+                or len(text_answer) > 2000
+                or selected
+            ):
+                raise DomainError("INVALID_OPTION", "Введите текст ответа")
+        elif not selected or not selected.issubset(valid_option_ids):
             raise DomainError("INVALID_OPTION", "Выбран неизвестный вариант ответа")
-        if not question.allow_multiple_answers and len(selected) != 1:
+        if (
+            question.question_type != "text"
+            and not question.allow_multiple_answers
+            and len(selected) != 1
+        ):
             raise DomainError("INVALID_OPTION", "Нужно выбрать ровно один вариант")
         response_ms = max(
             0, int((current - (self.state_started_at or current)).total_seconds() * 1000)
         )
-        is_correct = selected == question.correct_option_ids
+        if question.question_type == "text":
+            correct_text = next(option.text for option in question.options if option.is_correct)
+            is_correct = text_answer.strip().casefold() == correct_text.strip().casefold()
+        else:
+            is_correct = selected == question.correct_option_ids
         points = calculate_points(
             is_correct=is_correct,
             base_score=question.base_score,
@@ -404,7 +422,12 @@ class GameSession:
             result = next(
                 (item for item in payload["results"] if item["player_id"] == str(player_id)), None
             )
-            return {**payload, "results": [result] if result else [], **(result or {}), "rank": self._rank(player_id)}
+            return {
+                **payload,
+                "results": [result] if result else [],
+                **(result or {}),
+                "rank": self._rank(player_id),
+            }
         if event.event == "leaderboard.updated" and role == "PLAYER":
             self_data = (
                 {"rank": self._rank(player_id), "score": self._player(player_id).score}
@@ -576,6 +599,11 @@ class GameSession:
         ]
         return {
             "question_id": str(question.id),
+            "correct_text": (
+                next((option.text for option in question.options if option.is_correct), None)
+                if question.question_type == "text"
+                else None
+            ),
             "correct_option_ids": [
                 str(value) for value in sorted(question.correct_option_ids, key=str)
             ],
@@ -590,12 +618,13 @@ class GameSession:
             "id": str(question.id),
             "position": question.position,
             "prompt": question.prompt,
+            "question_type": question.question_type,
             "media_url": question.media_url,
             "time_limit_seconds": question.time_limit_seconds,
             "allow_multiple_answers": question.allow_multiple_answers,
             "options": [
                 {"id": str(option.id), "position": option.position, "text": option.text}
-                for option in question.options
+                for option in (question.options if question.question_type != "text" else ())
             ],
         }
         if include_answers:

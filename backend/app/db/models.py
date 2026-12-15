@@ -14,6 +14,7 @@ class Question:
     correct_option_index: int
     explanation: str
     time_limit: int
+    question_type: str = "choice"
 
 
 @dataclass(slots=True)

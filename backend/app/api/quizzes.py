@@ -12,6 +12,7 @@ router = APIRouter(prefix="/quizzes", tags=["quizzes"])
 
 
 class QuizQuestionInput(BaseModel):
+    question_type: str = Field(default="choice", pattern="^(choice|text)$")
     text: str = Field(min_length=1, max_length=2000)
     options: list[str] = Field(min_length=4, max_length=4)
     correct_option_index: int = Field(ge=0, le=3)

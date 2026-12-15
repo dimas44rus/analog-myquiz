@@ -157,8 +157,10 @@ async def session_websocket(websocket: WebSocket, session_id: UUID) -> None:
                             player_id=player_id,
                             question_id=UUID(command_payload["question_id"]),
                             selected_option_ids=[
-                                UUID(value) for value in command_payload["selected_option_ids"]
+                                UUID(value)
+                                for value in command_payload.get("selected_option_ids", [])
                             ],
+                            text_answer=command_payload.get("text_answer"),
                             command_id=str(command_id),
                         ),
                     )
