@@ -510,3 +510,21 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (max-width: 600px) { .home-main { padding: 40px 20px; } .home-content { grid-template-columns: 1fr; gap: 24px; } .home-content h1 { margin-top: 16px; } .top-navigation { display: flex; width: 100%; overflow-x: auto; } .top-navigation .library-tab.active { background: #fff; } .nav-indicator { display: none; } .workspace-panel { padding: 20px; } .quiz-library { grid-template-columns: 1fr; } .footer { width: calc(100% - 40px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 .sync-notice button { margin-left: 8px; }
+
+/* Role access: a compact invitation within the game desk. */
+.access-screen { max-width: 720px; border-top: 2px solid #242522; padding-top: 20px; animation: game-arrive .36s cubic-bezier(.2,1.2,.35,1) both; }
+.access-index { font: 12px/1.4 ui-monospace, monospace; color: #6c6e66; }
+.access-screen > h2 { max-width: 560px; margin: 24px 0 12px; font-size: clamp(30px, 4vw, 48px); font-weight: 500; line-height: 1.04; letter-spacing: -.04em; }
+.access-screen > p { max-width: 520px; color: #62645c; line-height: 1.55; }
+.access-screen ul { display: grid; gap: 8px; margin: 20px 0 28px; padding: 0; list-style: none; }
+.access-screen li { display: flex; align-items: center; gap: 10px; color: #44463f; font-size: 14px; }
+.access-screen li::before { content: '↗'; color: #2447ad; font-weight: 600; }
+.access-screen .form-view { max-width: 440px; padding-top: 24px; border-top: 1px solid #d9d9d1; }
+.access-screen .form-view h2 { font-size: 22px; }
+.history-invite .primary-button { margin-top: 16px; }
+.guest-badge { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 7px 10px; border: 1px solid #d5d7ce; border-radius: 4px; color: #52564c; background: #f1f2eb; font-size: 12px; font-weight: 600; }
+.guest-badge[hidden] { display: none; }
+.guest-badge .status-dot { box-shadow: none; }
+.pin-cells span.filled { animation: digit-snap .3s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes digit-snap { from { transform: translateY(5px) scale(.9); } to { transform: translateY(-2px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
