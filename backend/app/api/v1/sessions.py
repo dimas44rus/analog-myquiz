@@ -31,7 +31,9 @@ def _http_error(error: DomainError) -> HTTPException:
 
 
 @router.post("", response_model=CreateSessionResponse, status_code=status.HTTP_201_CREATED)
-async def create_session(request: CreateSessionRequest) -> CreateSessionResponse:
+async def create_session(
+    request: CreateSessionRequest, user: dict = Depends(current_user)
+) -> CreateSessionResponse:
     try:
         questions = tuple(
             Question(

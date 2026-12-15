@@ -118,4 +118,6 @@ def test_guest_demo_and_private_access(tmp_path, monkeypatch):
         private_id = client.post("/api/quizzes", headers=headers, json=payload).json()["id"]
         assert client.get(f"/api/quizzes/demo/{private_id}/questions").status_code == 404
         assert client.post(f"/api/rooms/guest/demo/{private_id}").status_code == 404
-        assert client.post("/api/rooms/guest", json=payload).status_code == 201
+        assert client.post("/api/rooms/guest", json=payload).status_code == 401
+        assert client.post("/api/rooms/guest", headers=headers, json=payload).status_code == 201
+        assert client.post("/api/quizzes", json=payload).status_code == 401

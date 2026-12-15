@@ -67,7 +67,9 @@ async def create_demo_room(quiz_id: str) -> CreateSessionResponse:
 
 
 @router.post("/guest", response_model=CreateSessionResponse, status_code=201)
-async def create_guest_room(request: CreateQuizRequest) -> CreateSessionResponse:
+async def create_guest_room(
+    request: CreateQuizRequest, user: dict = Depends(current_user)
+) -> CreateSessionResponse:
     questions = tuple(
         Question(
             id=uuid4(),

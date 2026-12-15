@@ -10,7 +10,11 @@ def test_health_endpoint() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_create_and_join_session() -> None:
+def test_create_and_join_session(tmp_path, monkeypatch) -> None:
+    from app.db import database
+
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "sessions.db")
+    monkeypatch.setattr(database, "LEGACY_DATABASE_PATH", tmp_path / "missing.db")
     request = {
         "title": "Demo quiz",
         "intro_enabled": False,
@@ -27,7 +31,13 @@ def test_create_and_join_session() -> None:
         ],
     }
     with TestClient(app) as client:
-        created = client.post("/api/v1/sessions", json=request)
+        assert client.post("/api/v1/sessions", json=request).status_code == 401
+        user = client.post(
+            "/api/auth/register", json={"username": "host", "password": "password123"}
+        ).json()
+        created = client.post(
+            "/api/v1/sessions", json=request, headers={"Authorization": "Bearer " + user["token"]}
+        )
         joined = client.post(
             "/api/v1/sessions/join",
             json={"pin_code": created.json()["pin_code"], "nickname": "Alice"},

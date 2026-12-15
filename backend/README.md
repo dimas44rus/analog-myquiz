@@ -24,9 +24,10 @@ python -m ruff check backend
 ## Текущие endpoints
 
 - `GET /api/v1/health`
-- `POST /api/v1/sessions` — создать development-сессию из квиза.
+- `POST /api/v1/sessions` — создать development-сессию из квиза (нужен аккаунт).
 - `POST /api/v1/sessions/join` — подключить игрока по PIN-коду.
-- `GET /api/quizzes` — библиотека готовых квизов.
+- `GET /api/quizzes/demo` — публичная библиотека готовых квизов.
+- `GET /api/quizzes` — библиотека готовых и личных квизов (нужен аккаунт).
 - `POST /api/quizzes` — сохранить многовопросный квиз из конструктора.
 - `POST /api/rooms` — создать комнату по `quiz_id`.
 - `WS /api/v1/ws/sessions/{session_id}` — host/player WebSocket.
