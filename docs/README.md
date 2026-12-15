@@ -9,6 +9,7 @@
 - [Схема базы данных](architecture/database-schema.sql) — полная начальная схема PostgreSQL.
 - [Конечный автомат игры](architecture/game-state-machine.md) — состояния, переходы и инварианты.
 - [WebSocket-контракт](architecture/websocket-protocol.md) — события, payload и права получателей.
+- [Nginx для production](tasks/nginx-production.md) — раздача сборки frontend и проксирование API/WebSocket.
 - [Шаблон задачи](tasks/TEMPLATE.md) — структура отдельного документа для задачи.
 - `tasks/` — документы конкретных задач. Для каждой крупной задачи создаётся отдельный файл.
 

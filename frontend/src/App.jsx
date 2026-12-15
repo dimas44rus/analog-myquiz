@@ -24,7 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+const API_URL = (import.meta.env.VITE_API_URL || window.location.origin).replace(/\/+$/, '');
 const WS_URL = API_URL.replace(/^http/, 'ws');
 const GUEST_KEY = 'myquiz_guest_quizzes_v1';
 const readGuestQuizzes = () => { try { const data = JSON.parse(localStorage.getItem(GUEST_KEY) || '[]'); return Array.isArray(data) ? data : []; } catch { return []; } };

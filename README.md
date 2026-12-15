@@ -24,7 +24,7 @@
 - Real-time: WebSocket через FastAPI, Redis для активного состояния и блокировок.
 - Тестирование: Pytest для backend, Playwright для сценариев пользователя.
 - Качество кода: Ruff и mypy для Python, ESLint и Prettier для frontend.
-- Локальный запуск сервисов: Docker Compose.
+- Локальный запуск сервисов: backend и frontend запускаются отдельно. Docker Compose не настроен.
 
 ## Документация
 
@@ -56,6 +56,12 @@ npm run dev
 ```
 
 Откройте [http://127.0.0.1:5173](http://127.0.0.1:5173). API-документация доступна по адресу [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+## Развёртывание через Nginx
+
+Соберите frontend командами `npm ci` и `npm run build` в каталоге `frontend`, затем разместите содержимое `frontend/dist` в `/var/www/analog-myquiz/frontend/dist`. Скопируйте `nginx/default.conf` в `/etc/nginx/conf.d/analog-myquiz.conf`, замените `server_name` на доменное имя, проверьте конфигурацию командой `sudo nginx -t` и перезагрузите Nginx через `sudo systemctl reload nginx`. Конфигурация слушает HTTP на порту 80. Для публичного production включите HTTPS listener с сертификатами на Nginx, настроив перенаправление HTTP на HTTPS. Тогда frontend подключится к API и WebSocket на этом же origin по HTTPS/WSS.
+
+Backend должен быть доступен Nginx по адресу `127.0.0.1:8000`, а для авторизации ведущих задайте `JWT_SECRET` длиной не менее 32 байт. Конфигурация обслуживает SPA из `dist`, проксирует `/api/` и WebSocket endpoint `/api/v1/ws/sessions/{session_id}`, отключает кэширование `index.html`, кэширует хешированные Vite-ассеты и сжимает текстовые ответы через Gzip. Frontend использует текущий origin по умолчанию; `VITE_API_URL` может переопределить его. При отдельном API-домене добавьте его в разрешённые CORS origins backend. Для локального Vite-сервера `/api/` проксируется на FastAPI через `frontend/vite.config.js`.
 
 Вход и регистрация возвращают подписанный JWT со сроком действия 8 часов. Браузер хранит его в localStorage и отправляет в заголовке Bearer; выход отзывает токен. Ранее выданные непрозрачные токены больше не действуют — потребуется войти снова. Для локального запуска ключ подписи автоматически создаётся в игнорируемом файле `backend/.jwt-signing.key`. Для развёртывания задайте надёжный `JWT_SECRET` длиной не менее 32 байт в окружении процесса и используйте один и тот же ключ на всех экземплярах.
 
