@@ -86,3 +86,36 @@ def test_player_history_and_guest_join(tmp_path, monkeypatch):
         )
         assert client.get("/api/auth/player-history", headers=host_headers).json() == []
         assert client.get("/api/auth/player-history").status_code == 401
+
+
+def test_guest_demo_and_private_access(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "guest.db")
+    monkeypatch.setattr(database, "LEGACY_DATABASE_PATH", tmp_path / "missing.db")
+    with TestClient(app) as client:
+        demos = client.get("/api/quizzes/demo")
+        assert demos.status_code == 200 and len(demos.json()) >= 3
+        demo_id = demos.json()[0]["id"]
+        assert client.get(f"/api/quizzes/demo/{demo_id}/questions").json()
+        room = client.post(f"/api/rooms/guest/demo/{demo_id}")
+        assert room.status_code == 201
+        assert (
+            client.post(
+                "/api/v1/sessions/join",
+                json={"pin_code": room.json()["pin_code"], "nickname": "Guest"},
+            ).status_code
+            == 200
+        )
+        user = client.post(
+            "/api/auth/register", json={"username": "owner", "password": "password123"}
+        ).json()
+        headers = {"Authorization": "Bearer " + user["token"]}
+        payload = {
+            "title": "Local",
+            "questions": [
+                {"text": "Question?", "options": ["a", "b", "c", "d"], "correct_option_index": 0}
+            ],
+        }
+        private_id = client.post("/api/quizzes", headers=headers, json=payload).json()["id"]
+        assert client.get(f"/api/quizzes/demo/{private_id}/questions").status_code == 404
+        assert client.post(f"/api/rooms/guest/demo/{private_id}").status_code == 404
+        assert client.post("/api/rooms/guest", json=payload).status_code == 201

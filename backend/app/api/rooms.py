@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+from uuid import uuid4
+
 from app.api.auth import current_user
+from app.api.quizzes import CreateQuizRequest
 from app.db import database
+from app.game.domain import AnswerOption, Question, Quiz
 from app.game.schemas import CreateSessionResponse
 from app.services.quiz_service import record_to_domain
 from app.state import store
@@ -39,6 +43,60 @@ async def create_room(
         session.pin_code,
         user["id"],
         quiz.title,
+    )
+    return CreateSessionResponse(
+        session_id=session.id,
+        pin_code=session.pin_code,
+        host_token=session.host_token,
+        websocket_path=f"/api/v1/ws/sessions/{session.id}",
+    )
+
+
+@router.post("/guest/demo/{quiz_id}", response_model=CreateSessionResponse, status_code=201)
+async def create_demo_room(quiz_id: str) -> CreateSessionResponse:
+    quiz = await run_in_threadpool(database.get_quiz, quiz_id)
+    if quiz is None or not quiz.is_system:
+        raise HTTPException(status_code=404, detail="Квиз не найден")
+    session = await store.create(record_to_domain(quiz))
+    return CreateSessionResponse(
+        session_id=session.id,
+        pin_code=session.pin_code,
+        host_token=session.host_token,
+        websocket_path=f"/api/v1/ws/sessions/{session.id}",
+    )
+
+
+@router.post("/guest", response_model=CreateSessionResponse, status_code=201)
+async def create_guest_room(request: CreateQuizRequest) -> CreateSessionResponse:
+    questions = tuple(
+        Question(
+            id=uuid4(),
+            position=index,
+            prompt=q.text,
+            options=tuple(
+                AnswerOption(
+                    id=uuid4(), position=i + 1, text=text, is_correct=i == q.correct_option_index
+                )
+                for i, text in enumerate(q.options)
+            ),
+            explanation=q.explanation,
+            time_limit_seconds=q.time_limit,
+            base_score=1000,
+            allow_multiple_answers=False,
+            question_type=q.question_type,
+        )
+        for index, q in enumerate(request.questions, start=1)
+    )
+    session = await store.create(
+        Quiz(
+            id=uuid4(),
+            title=request.title,
+            questions=questions,
+            intro_enabled=True,
+            intro_duration_seconds=3,
+            answer_reveal_duration_seconds=6,
+            leaderboard_duration_seconds=8,
+        )
     )
     return CreateSessionResponse(
         session_id=session.id,

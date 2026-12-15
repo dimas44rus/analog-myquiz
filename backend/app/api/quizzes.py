@@ -57,6 +57,21 @@ def _summary(quiz: Quiz) -> QuizSummary:
     )
 
 
+@router.get("/demo", response_model=list[QuizSummary])
+def list_demo_quizzes() -> list[QuizSummary]:
+    return [_summary(quiz) for quiz in database.list_quizzes("") if quiz.is_system]
+
+
+@router.get("/demo/{quiz_id}/questions")
+def demo_questions(quiz_id: str) -> list[dict]:
+    quiz = database.get_quiz(quiz_id)
+    if quiz is None or not quiz.is_system:
+        raise HTTPException(status_code=404, detail="Квиз не найден")
+    return [
+        {"text": question.text, "options": question.options_json} for question in quiz.questions
+    ]
+
+
 @router.get("", response_model=list[QuizSummary])
 def list_quizzes(user: dict = Depends(current_user)) -> list[QuizSummary]:
     return [_summary(quiz) for quiz in database.list_quizzes(user["id"])]
