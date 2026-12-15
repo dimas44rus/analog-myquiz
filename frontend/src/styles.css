@@ -528,3 +528,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .pin-cells span.filled { animation: digit-snap .3s cubic-bezier(.2,1.5,.4,1) both; }
 @keyframes digit-snap { from { transform: translateY(5px) scale(.9); } to { transform: translateY(-2px) scale(1); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+/* Compact host actions keep the catalog usable at narrow widths. */
+.quiz-card-footer { flex-wrap: wrap; }
+.quiz-card-footer .card-action { min-height: 36px; }
+.quiz-card:active { transform: translate(0, 0); box-shadow: 1px 2px 0 #d7d8d0; }
+.pin-cells span.filled { animation: digit-snap .3s cubic-bezier(.2,1.5,.4,1) both; }
+.home-content .primary-button:not(:disabled) { background: #2447ad; color: #fff; box-shadow: 0 3px 0 #172e74; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

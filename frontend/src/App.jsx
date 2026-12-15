@@ -64,7 +64,7 @@ function App() {
       localStorage.removeItem('quiz_token'); setUser(null); reset();
     }
   };
-  const [mode, setMode] = useState('host');
+  const [mode, setMode] = useState('player');
   const [home, setHome] = useState(true);
   const [tab, setTab] = useState('ready');
   const [joinPin, setJoinPin] = useState('');
@@ -75,6 +75,7 @@ function App() {
   const socketRef = useRef(null);
 
   const connect = ({ sessionId, role, token, playerId }) => {
+    if (role === 'HOST') setMode('host');
     socketRef.current?.close();
     const socket = new WebSocket(`${WS_URL}/api/v1/ws/sessions/${sessionId}`);
     socketRef.current = socket;
@@ -129,8 +130,8 @@ function App() {
     setNotice('');
   };
 
-  const navigate = (nextTab) => { setShowAuth(false); reset(); setTab(nextTab); setMode(nextTab === 'history' ? 'player' : 'host'); setHome(false); };
-  const navigation = <nav className="top-navigation" aria-label="Разделы викторин" style={{ '--active-tab': ['ready', 'mine', 'history', 'builder'].indexOf(tab) }} data-active={!home && (mode === 'host' || tab === 'history')}><span className="nav-indicator" aria-hidden="true" />{[['ready', 'Готовые игры'], ['mine', 'Мои игры'], ['history', 'История игр'], ['builder', 'Конструктор']].map(([key, label]) => <button key={key} className={!home && tab === key && (mode === 'host' || tab === 'history') ? 'library-tab active' : 'library-tab'} onClick={() => navigate(key)}>{label}</button>)}</nav>;
+  const navigate = (nextTab) => { setShowAuth(false); reset(); setTab(nextTab); setMode(['history', 'ready'].includes(nextTab) ? 'player' : 'host'); setHome(false); };
+  const navigation = <nav className="top-navigation" aria-label="Разделы викторин" style={{ '--active-tab': ['ready', 'mine', 'history', 'builder'].indexOf(tab) }} data-active={!home && tab !== 'join'}><span className="nav-indicator" aria-hidden="true" />{[['ready', 'Готовые игры'], ['mine', 'Мои игры'], ['history', 'История игр'], ['builder', 'Конструктор']].map(([key, label]) => <button key={key} className={!home && tab === key ? 'library-tab active' : 'library-tab'} onClick={() => navigate(key)}>{label}</button>)}</nav>;
 
   return (
     <div className="app-shell">
@@ -148,7 +149,7 @@ function App() {
           <h1>Викторина начинается здесь</h1>
           <p>Выберите готовую игру или создайте свою. Участники подключатся по коду.</p>
           <div className="mode-switch" role="tablist" aria-label="Режим приложения" data-mode={mode}><span className="mode-indicator" aria-hidden="true" />
-            <button className={mode === 'host' ? 'mode-button active' : 'mode-button'} onClick={() => { setMode('host'); setTab('ready'); setShowAuth(false); reset(); }}><MonitorPlay size={17} /> Ведущий</button>
+            <button className={mode === 'host' ? 'mode-button active' : 'mode-button'} onClick={() => { setMode('host'); setTab(user ? 'ready' : 'mine'); setShowAuth(false); reset(); }}><MonitorPlay size={17} /> Ведущий</button>
             <button className={mode === 'player' ? 'mode-button active' : 'mode-button'} onClick={() => { setMode('player'); setTab('join'); setShowAuth(false); reset(); }}><Smartphone size={17} /> Игрок</button>
           </div>
           <div className="signal-list">
@@ -160,7 +161,7 @@ function App() {
         <section className="workspace-panel">
           {error && <div className="alert error"><CircleAlert size={18} /> {error}</div>}
           {notice && !error && <div className="alert notice"><CheckCircle2 size={18} /> {notice}</div>}
-          {authLoading ? <p>Загрузка аккаунта...</p> : showAuth ? <AuthForm onLogin={(account) => { setUser(account); setShowAuth(false); }} /> : mode === 'host' && !user && ['mine', 'builder'].includes(tab) ? <div className="access-screen"><span className="access-index">Кабинет ведущего / 01</span><h2>Создавайте игры для своей компании</h2><p>Войдите, чтобы создавать квизы, запускать комнаты и смотреть результаты завершённых игр</p><ul><li>Свои вопросы и готовые викторины</li><li>Комнаты с кодом для участников</li><li>История игр и результаты победителей</li></ul><AuthForm onLogin={(account) => setUser(account)} host /></div> : mode === 'player' && tab === 'history' ? <PlayerHistory user={user} onLogin={() => setShowAuth(true)} /> : mode === 'host' ? <HostView session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} tab={tab} setTab={setTab} user={user} /> : <><div className="guest-badge" hidden={Boolean(user)}><span className="status-dot" /> Вы в режиме гостя</div><PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} user={user} initialPin={joinPin} onLogin={() => setShowAuth(true)} onCreate={() => navigate('builder')} /></>}
+          {authLoading ? <p>Загрузка аккаунта...</p> : showAuth ? <AuthForm onLogin={(account) => { setUser(account); setShowAuth(false); }} /> : mode === 'host' && !user && ['mine', 'builder'].includes(tab) ? <div className="access-screen"><span className="access-index">Кабинет ведущего / 01</span><h2>Создавайте игры для своей компании</h2><p>Войдите, чтобы создавать квизы, запускать комнаты и смотреть результаты завершённых игр</p><ul><li>Свои вопросы и готовые викторины</li><li>Комнаты с кодом для участников</li><li>История игр и результаты победителей</li></ul><AuthForm onLogin={(account) => setUser(account)} host /></div> : mode === 'player' && tab === 'history' ? <PlayerHistory user={user} onLogin={() => setShowAuth(true)} /> : (mode === 'host' || tab === 'ready') ? <HostView onHostLogin={() => { setMode('host'); setTab('mine'); }} session={session} snapshot={snapshot} setSession={setSession} connect={connect} send={send} tab={tab} setTab={setTab} user={user} /> : <><div className="guest-badge" hidden={Boolean(user)}><span className="status-dot" /> Вы в режиме гостя</div><PlayerView session={session} snapshot={snapshot} setSession={setSession} connect={connect} user={user} initialPin={joinPin} onLogin={() => setShowAuth(true)} onCreate={() => navigate('builder')} /></>}
 
         </section>
       </main>}
@@ -187,12 +188,12 @@ function AuthForm({ onLogin, host = false }) {
   return <div className="form-view"><h2>{register ? 'Создать аккаунт' : host ? 'Вход для ведущего' : 'Вход в аккаунт'}</h2><p className="muted">{host ? 'Войдите или создайте аккаунт' : 'Сохраняйте свои квизы и историю игр'}</p>{error && <div className="inline-error" role="alert">{error}</div>}<form className="quiz-form" onSubmit={submit}><label>Логин<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={64} pattern="[a-zA-Z0-9_.-]+" required autoComplete="username" placeholder="Латинские буквы и цифры" /></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} required autoComplete={register ? 'new-password' : 'current-password'} /></label><button className="primary-button" disabled={loading}>{loading ? 'Подождите...' : register ? 'Зарегистрироваться' : 'Войти'}</button><button type="button" className="secondary-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button></form></div>;
 }
 
-function HostView({ session, snapshot, setSession, connect, send, tab, setTab, user }) {
-  if (!session) return <QuizLibrary setSession={setSession} connect={connect} tab={tab} setTab={setTab} user={user} />;
+function HostView({ session, snapshot, setSession, connect, send, tab, setTab, user, onHostLogin }) {
+  if (!session) return <QuizLibrary setSession={setSession} connect={connect} tab={tab} setTab={setTab} user={user} onHostLogin={onHostLogin} />;
   return <HostGame session={session} snapshot={snapshot} send={send} />;
 }
 
-function QuizLibrary({ setSession, connect, tab, setTab, user }) {
+function QuizLibrary({ setSession, connect, tab, setTab, user, onHostLogin }) {
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -242,6 +243,7 @@ function QuizLibrary({ setSession, connect, tab, setTab, user }) {
   };
 
   const launch = async (quiz) => {
+    if (!user) { onHostLogin(); return; }
     setError('');
     try {
       const endpoint = quiz.local ? '/api/rooms/guest' : user ? '/api/rooms' : `/api/rooms/guest/demo/${quiz.id}`;
@@ -275,7 +277,7 @@ function QuizLibrary({ setSession, connect, tab, setTab, user }) {
     } catch (err) { setError(err.message); }
   };
   return <div className="library-view" key={tab}>
-    <div className="section-kicker"><span>Кабинет ведущего</span></div>
+    <div className="section-kicker"><span>{user ? 'Кабинет ведущего' : 'Каталог игр'}</span></div>
     <div className="library-heading"><div><h2>{tab === 'builder' ? 'Конструктор квиза' : tab === 'history' ? 'История игр' : tab === 'mine' ? 'Мои игры' : 'Готовые игры'}</h2><p className="muted">{tab === 'builder' ? 'Соберите вопросы и подготовьте игру для участников.' : 'Запустите готовый квиз или соберите свой набор вопросов.'}</p></div><BookOpen size={32} className="library-heading-icon" /></div>
     {error && <div className="inline-error"><CircleAlert size={16} /> {error}</div>}
     {tab === 'builder' ? <QuizBuilder key={editing?.id || 'new'} initialQuiz={editing} onSaved={async (quiz) => { if (editing) { const next = [...localQuizzes.filter((item) => item.id !== quiz.id), quiz]; localStorage.setItem(GUEST_KEY, JSON.stringify(next)); setLocalQuizzes(next); } else { const response = await fetch(`${API_URL}/api/quizzes`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(quiz) }); if (!response.ok) throw new Error('Не удалось сохранить квиз в аккаунт'); await loadQuizzes(); } setEditing(null); setTab('mine'); }} /> : tab === 'history' ? <div className="leaderboard">{history.length ? history.map((game) => <div className="leader-row" key={game.id}><span>{game.quiz_title}<br /><small>{new Date(game.played_at).toLocaleString('ru-RU')}</small></span><span>{game.players_count} игроков</span><span>{game.winner_name || '—'}</span></div>) : <p className="empty-state">Здесь появятся завершённые игры</p>}</div> : <div className="quiz-library">{loading ? <div className="loading-state"><LoaderCircle className="spin" size={20} /> Загружаем квизы...</div> : (tab === 'mine' && !loading && !localQuizzes.length && !quizzes.some((quiz) => !quiz.is_system)) ? <div className="empty-state"><strong>Пока нет своих игр</strong><p>Создайте первый квиз в конструкторе</p><button className="secondary-button" onClick={() => { setEditing(null); setTab('builder'); }}>Создать квиз</button></div> : (tab === 'ready' ? quizzes.filter((quiz) => quiz.is_system) : [...localQuizzes, ...quizzes.filter((quiz) => !quiz.is_system)]).map((quiz) => <QuizCard key={quiz.id} quiz={quiz} removing={removingId === quiz.id} onLaunch={launch} onDelete={() => setPendingDelete(quiz)} onPreview={() => showQuestions(quiz)} onEdit={() => { setEditing(quiz); setTab('builder'); }} onExport={() => exportQuiz(quiz)} onSaveAccount={() => saveToAccount(quiz)} user={user} />)}</div>}
@@ -285,7 +287,7 @@ function QuizLibrary({ setSession, connect, tab, setTab, user }) {
 }
 
 function QuizCard({ quiz, onLaunch, onDelete, onPreview, onEdit, onExport, onSaveAccount, user, removing }) {
-  return <article className={removing ? 'quiz-card removing' : 'quiz-card'}><div className="quiz-cover"><span className="cover-symbol"><BookOpen size={24} strokeWidth={1.5} /></span><small>{quiz.category}</small>{!quiz.is_system && <button className="delete-card-button" onClick={onDelete} title="Удалить квиз" aria-label={`Удалить квиз ${quiz.title}`}><Trash2 size={15} /></button>}</div><div className="quiz-card-body"><h3>{quiz.title}</h3><p>{quiz.description}</p><div className="quiz-card-footer"><span>{quiz.question_count ?? quiz.questions?.length} вопросов</span><button className="card-action" onClick={() => onLaunch(quiz)}><Play size={15} /> Запустить</button></div><div className="quiz-card-links">{(quiz.is_system || quiz.local) && <button onClick={onPreview}>Посмотреть вопросы</button>}{quiz.local && <><button onClick={onEdit}>Редактировать</button><button onClick={onExport}>Экспорт</button>{user && <button onClick={onSaveAccount}>Сохранить в аккаунт</button>}</>}</div></div></article>;
+  return <article className={removing ? 'quiz-card removing' : 'quiz-card'}><div className="quiz-cover"><span className="cover-symbol"><BookOpen size={24} strokeWidth={1.5} /></span><small>{quiz.category}</small>{!quiz.is_system && <button className="delete-card-button" onClick={onDelete} title="Удалить квиз" aria-label={`Удалить квиз ${quiz.title}`}><Trash2 size={15} /></button>}</div><div className="quiz-card-body"><h3>{quiz.title}</h3><p>{quiz.description}</p><div className="quiz-card-footer"><span>{quiz.question_count ?? quiz.questions?.length} вопросов</span><button className="card-action" onClick={() => onLaunch(quiz)}><Play size={15} /> Запустить как ведущий</button></div><div className="quiz-card-links">{(quiz.is_system || quiz.local) && <button onClick={onPreview}>Посмотреть вопросы</button>}{quiz.local && <><button onClick={onEdit}>Редактировать</button><button onClick={onExport}>Экспорт</button>{user && <button onClick={onSaveAccount}>Сохранить в аккаунт</button>}</>}</div></div></article>;
 }
 
 function QuizBuilder({ onSaved, initialQuiz }) {
@@ -353,7 +355,7 @@ function PlayerHistory({ user, onLogin }) {
       return response.json();
     }).then(setHistory).catch((err) => setError(err.message));
   }, [user]);
-  if (!user) return <div className="access-screen history-invite"><span className="access-index">История игрока / 01</span><h2>История ваших игр</h2><p>Войдите в аккаунт, чтобы сохранять статистику побед и историю всех сыгранных викторин</p><button className="primary-button" onClick={onLogin}>Войти в аккаунт <ArrowRight size={17} /></button></div>;
+  if (!user) return <div className="access-screen history-invite"><span className="access-index">История игрока / 01</span><h2>История ваших игр</h2><p>Войдите в аккаунт, чтобы сохранять историю игр и статистику</p><button className="primary-button" onClick={onLogin}>Войти в аккаунт <ArrowRight size={17} /></button></div>;
   return <div><h2>История ваших игр</h2>{error && <p className="inline-error">{error}</p>}<div className="leaderboard">{history.length ? history.map((game) => <div className="leader-row" key={game.session_id + game.nickname}><span>{game.quiz_title}<br /><small>{new Date(game.played_at).toLocaleString('ru-RU')} · {game.nickname}</small></span><span>Место: {game.rank}</span><strong>{game.score} очков</strong></div>) : <p className="empty-state">Здесь появятся завершённые игры</p>}</div></div>;
 }
 
