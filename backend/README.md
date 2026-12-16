@@ -9,16 +9,18 @@ SQLite-база `analog_myquiz.db` создаётся автоматически
 Из корня проекта:
 
 ```bash
-python -m venv .venv
-py -3 -m pip install -e ".[dev]"
-uvicorn app.main:app --app-dir backend --reload
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload
 ```
+
+Файл `requirements.txt` содержит runtime-зависимости backend и инструменты разработки и тестирования. Зависимости frontend устанавливаются отдельно из `frontend/package-lock.json` командой `npm ci`.
 
 Проверка:
 
 ```bash
-python -m pytest
-python -m ruff check backend
+.venv\Scripts\python.exe -m pytest
+.venv\Scripts\python.exe -m ruff check backend
 ```
 
 ## Текущие endpoints
