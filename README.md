@@ -48,10 +48,16 @@
 Backend и frontend запускаются в двух терминалах:
 
 ```bash
-py -3 -m pip install -e ".[dev]"
-py -3 -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+Во втором терминале:
+
+```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -75,4 +81,4 @@ Backend должен быть доступен Nginx по адресу `127.0.0.
 
 ## Непрерывная проверка
 
-GitHub Actions запускает проверки при отправке ветки и создании pull request: компиляцию Python, Ruff и pytest для backend, а также установку зависимостей через `npm ci` и сборку frontend. Локально проверки можно повторить командами `python -m compileall -q backend`, `python -m ruff check backend`, `python -m pytest -q` и `npm ci && npm run build` в каталоге `frontend`.
+GitHub Actions запускает проверки при отправке ветки и создании pull request: компиляцию Python, Ruff и pytest для backend, а также установку зависимостей через `npm ci` и сборку frontend. Python-зависимости приложения, тестов и Ruff перечислены в `requirements.txt`, а frontend-зависимости зафиксированы в `frontend/package-lock.json`. Локально проверки можно повторить командами `.venv\Scripts\python.exe -m compileall -q backend`, `.venv\Scripts\python.exe -m ruff check backend`, `.venv\Scripts\python.exe -m pytest -q` и `npm ci && npm run build` в каталоге `frontend`.
